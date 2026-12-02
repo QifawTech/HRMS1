@@ -1,8 +1,21 @@
+import re
 from flask import Blueprint, request, jsonify
 from app.middleware.auth_middleware import token_required, role_required
 from app.services import attendance_service as svc
 
 attendance_bp = Blueprint("attendance", __name__)
+
+MOBILE_UA_REGEX = re.compile(
+    r"Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile",
+    re.IGNORECASE,
+)
+
+
+def is_mobile_request():
+    if request.headers.get("Sec-CH-UA-Mobile") == "?1":
+        return True
+    ua = request.headers.get("User-Agent", "")
+    return bool(MOBILE_UA_REGEX.search(ua))
 
 
 # ============================================
@@ -18,9 +31,20 @@ def today_status():
     return jsonify(svc.get_today_status(employee_id)), 200
 
 
+@attendance_bp.route("/wfh-mode", methods=["POST"])
+@token_required
+def toggle_wfh_mode():
+    return jsonify({
+        "error": "Employees are not allowed to change Work From Home mode."
+    }), 403
+
+
 @attendance_bp.route("/check-in", methods=["POST"])
 @token_required
 def check_in():
+    if is_mobile_request():
+        return jsonify({"error": "Check-In / Check-Out is only allowed from a Desktop or Laptop."}), 403
+
     employee_id = request.user.get("employee_id")
     if not employee_id:
         return jsonify({"error": "Employee ID not found"}), 400
@@ -40,6 +64,9 @@ def check_in():
 @attendance_bp.route("/check-out", methods=["POST"])
 @token_required
 def check_out():
+    if is_mobile_request():
+        return jsonify({"error": "Check-In / Check-Out is only allowed from a Desktop or Laptop."}), 403
+
     employee_id = request.user.get("employee_id")
     if not employee_id:
         return jsonify({"error": "Employee ID not found"}), 400
@@ -124,3 +151,12 @@ def employee_monthly(emp_id):
     if not data:
         return jsonify({"error": "Employee not found"}), 404
     return jsonify(data), 200
+@attendance_bp.route("/my-accidental-wfh", methods=["GET"])
+@token_required
+def my_accidental_wfh():
+    """Employee: Get all Accidental WFH attendance records across all months."""
+    employee_id = request.user.get("employee_id")
+    if not employee_id:
+        return jsonify({"error": "Employee ID not found"}), 400
+
+    return jsonify(svc.get_employee_accidental_wfh(employee_id)), 200

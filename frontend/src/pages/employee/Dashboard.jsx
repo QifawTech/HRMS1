@@ -8,7 +8,7 @@ import {
   TrendingUp,
   PlayCircle,
   StopCircle,
-  MapPin,
+  Home,
 } from "lucide-react";
 import Layout from "../../components/layout/Layout";
 import Modal from "../../components/common/Modal";
@@ -19,6 +19,21 @@ import * as settingsApi from "../../api/settingsApi";
 import * as empApi from "../../api/employeeApi";
 
 const FONT = "'Inter', 'Segoe UI', -apple-system, sans-serif";
+
+// ============================================
+// ✅ MOBILE DEVICE CHECK (Blocks Mobile & F12 Mobile View)
+// ============================================
+const checkIsMobileDevice = () => {
+  if (typeof window === "undefined") return false;
+  const ua = navigator.userAgent || "";
+  const isMobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(ua);
+  const isUADataMobile = navigator.userAgentData?.mobile === true;
+  const isCoarsePointer =
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(pointer: coarse)").matches;
+  const isSmallScreen = window.innerWidth <= 1024;
+  return isMobileUA || isUADataMobile || isCoarsePointer || isSmallScreen;
+};
 
 // ============================================
 // ✅ DISTANCE CALCULATION (Haversine Formula)
@@ -39,6 +54,15 @@ const getDistanceInMeters = (lat1, lon1, lat2, lon2) => {
 
   const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   return R * c; // Distance in meters
+};
+
+const formatDistance = (meters) => {
+  const m = Math.round(Number(meters) || 0);
+  if (m >= 1000) {
+    const km = Number((m / 1000).toFixed(2));
+    return `${km} km`;
+  }
+  return `${m} m`;
 };
 
 // ============================================
@@ -182,6 +206,19 @@ const EmployeeDashboard = () => {
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState(null);
 
+  // ✅ Mobile device restriction state
+  const [isMobileDevice, setIsMobileDevice] = useState(checkIsMobileDevice);
+
+  useEffect(() => {
+    const handleDeviceCheck = () => setIsMobileDevice(checkIsMobileDevice());
+    window.addEventListener("resize", handleDeviceCheck);
+    window.addEventListener("orientationchange", handleDeviceCheck);
+    return () => {
+      window.removeEventListener("resize", handleDeviceCheck);
+      window.removeEventListener("orientationchange", handleDeviceCheck);
+    };
+  }, []);
+
   // ✅ NEW: Location checking state
   const [checkingLocation, setCheckingLocation] = useState(false);
 
@@ -286,9 +323,28 @@ const EmployeeDashboard = () => {
 
   // ============================================
   // ✅ LOCATION VERIFICATION FUNCTION
+  // - Initial WFH: no radius check
+  // - OFFICE mode + Admin Accidental WFH ON or Approved WFH today: radius check bypassed
+  // - OFFICE mode + Admin Accidental WFH OFF: radius check enforced
   // ============================================
   const verifyLocation = () => {
     return new Promise((resolve, reject) => {
+      const baseMode = (myProfile?.work_mode || "OFFICE").toUpperCase();
+      const isAccidentalWfhEnabled =
+        Boolean(company?.allow_wfh_access) || Boolean(today?.approved_wfh_today);
+
+      // Direct/initial WFH has no geo-fencing radius check
+      if (baseMode === "WFH") {
+        resolve(true);
+        return;
+      }
+
+      // Office employee granted Accidental WFH or Approved WFH today bypasses radius check
+      if (baseMode === "OFFICE" && isAccidentalWfhEnabled) {
+        resolve(true);
+        return;
+      }
+
       if (!company?.company_latitude || !company?.company_longitude || !company?.allowed_radius_meters) {
         // Settings not configured - skip check
         resolve(true); 
@@ -321,8 +377,9 @@ const EmployeeDashboard = () => {
           if (distance <= allowedRadius) {
             resolve(true); // Allow
           } else {
+            const outsideBy = Math.max(0, distance - allowedRadius);
             setToast({
-              message: `You are ${Math.round(distance)}m away from office. Allowed radius is ${allowedRadius}m.`,
+              message: `You are ${formatDistance(distance)} away from office (${formatDistance(outsideBy)} outside the allowed ${formatDistance(allowedRadius)} radius).`,
               type: "error",
             });
             reject("Out of range");
@@ -352,6 +409,13 @@ const EmployeeDashboard = () => {
   // HANDLERS
   // ============================================
   const handleCheckIn = async (isShift2 = false) => {
+    if (checkIsMobileDevice()) {
+      setToast({
+        message: "Check-In / Check-Out is only allowed from a Desktop or Laptop.",
+        type: "error",
+      });
+      return;
+    }
     setCheckingLocation(true);
     try {
       // ✅ Location Check pannurom
@@ -391,6 +455,13 @@ const EmployeeDashboard = () => {
   };
 
   const handleCheckOut = async (isShift2 = false) => {
+    if (checkIsMobileDevice()) {
+      setToast({
+        message: "Check-In / Check-Out is only allowed from a Desktop or Laptop.",
+        type: "error",
+      });
+      return;
+    }
     if (!isShift2 && openSession && openSession.is_overnight) {
       await submitCheckOut(null, false);
       return;
@@ -406,6 +477,13 @@ const EmployeeDashboard = () => {
   };
 
   const submitCheckOut = async (early_reason, isShift2 = false) => {
+    if (checkIsMobileDevice()) {
+      setToast({
+        message: "Check-In / Check-Out is only allowed from a Desktop or Laptop.",
+        type: "error",
+      });
+      return;
+    }
     setBusy(true);
     try {
       const res = await api.checkOut({ early_reason, is_second_shift: isShift2 });
@@ -446,6 +524,10 @@ const EmployeeDashboard = () => {
   const isEarly = today?.is_early_logout;
   const notMarked = !hasCheckedIn && !hasCheckedOut;
 
+  const baseWorkMode = (myProfile?.work_mode || "OFFICE").toUpperCase();
+  const isAccidentalWfhToday =
+    baseWorkMode === "OFFICE" &&
+    (Boolean(company?.allow_wfh_access) || Boolean(today?.approved_wfh_today));
 
   const hasShift =
     myProfile?.shift_name && myProfile?.shift_start && myProfile?.shift_end;
@@ -487,6 +569,37 @@ const EmployeeDashboard = () => {
           <span className="spinner-border spinner-border-sm me-2" />
           Loading...
         </button>
+      );
+    }
+
+    const isDayCompleted =
+      !hasOpenSession &&
+      !notMarked &&
+      !(isSplitShift && hasCheckedOut && !hasCheckedIn2) &&
+      !(isSplitShift && hasCheckedIn2 && !hasCheckedOut2);
+
+    if (isMobileDevice && !isDayCompleted) {
+      return (
+        <div
+          style={{
+            padding: "12px 14px",
+            background: "#fef2f2",
+            borderRadius: 10,
+            border: "1px solid #fecaca",
+            color: "#991b1b",
+            fontSize: 13,
+            fontWeight: 600,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 8,
+            textAlign: "center",
+            fontFamily: FONT,
+          }}
+        >
+          <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+          <span>Check-In / Check-Out is only allowed from a Desktop or Laptop.</span>
+        </div>
       );
     }
 
@@ -615,6 +728,30 @@ const EmployeeDashboard = () => {
                   </div>
                 </div>
               </div>
+
+              {/* Accidental Work From Home Banner */}
+              {isAccidentalWfhToday && (
+                <div
+                  style={{
+                    padding: "10px 14px",
+                    borderRadius: 10,
+                    background: "#f0f9ff",
+                    border: "1px solid #bae6fd",
+                    color: "#0369a1",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 8,
+                    marginBottom: 12,
+                    fontSize: 12.5,
+                    fontWeight: 600,
+                  }}
+                >
+                  <Home size={15} style={{ flexShrink: 0 }} />
+                  <span>
+                    Today: <strong>Accidental Work From Home</strong> enabled
+                  </span>
+                </div>
+              )}
 
               {/* Shift banner */}
               <div
@@ -1013,6 +1150,43 @@ const EmployeeDashboard = () => {
                       : "Working"
                     : "Not Checked In"}
                 </strong>
+              </div>
+
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  fontSize: 13.5,
+                  alignItems: "center",
+                  paddingTop: 12,
+                  paddingBottom: 10,
+                  borderTop: "1px solid #f1f5f9",
+                }}
+              >
+                <span style={{ color: "#6b7280", fontWeight: 600 }}>
+                  Work Mode
+                </span>
+                {isAccidentalWfhToday ? (
+                  <span
+                    className="erp-badge"
+                    style={{
+                      background: "#e0f2fe",
+                      color: "#0369a1",
+                      fontWeight: 700,
+                    }}
+                  >
+                    Accidental WFH
+                  </span>
+                ) : (
+                  <strong
+                    style={{
+                      fontSize: 13,
+                      color: baseWorkMode === "WFH" ? "#0891b2" : "#0f172a",
+                    }}
+                  >
+                    {baseWorkMode === "WFH" ? "Work From Home" : "Office"}
+                  </strong>
+                )}
               </div>
 
               <div

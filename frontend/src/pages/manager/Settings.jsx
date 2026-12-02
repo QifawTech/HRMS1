@@ -24,8 +24,60 @@ import Toast from "../../components/common/Toast";
 import * as api from "../../api/settingsApi";
 import * as shiftApi from "../../api/shiftApi";
 import * as insuranceApi from "../../api/insuranceApi";
+import { useAuth } from "../../hooks/useAuth";
 
 const FONT = "'Inter', 'Segoe UI', -apple-system, sans-serif";
+
+const syncCompanyNameToNavbar = (name) => {
+  if (typeof name !== "string") return;
+  const trimmed = name.trim();
+  try {
+    localStorage.setItem("company_name", trimmed);
+    window.dispatchEvent(new Event("companyUpdated"));
+  } catch {}
+};
+
+const syncCompanyLogoToNavbar = (logoUrl, authCtx) => {
+  if (!logoUrl) return;
+  const fullUrl = getFullFileUrl(logoUrl) || logoUrl;
+  try {
+    localStorage.setItem("profile_picture_url", fullUrl);
+    localStorage.setItem("userAvatar", fullUrl);
+    const keys = ["user", "authUser", "currentUser", "profile", "employeeProfile"];
+    for (const k of keys) {
+      const raw = localStorage.getItem(k);
+      if (!raw) continue;
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          parsed.profile_picture_url = fullUrl;
+          parsed.profile_pic = fullUrl;
+          parsed.avatar = fullUrl;
+          if (parsed.user && typeof parsed.user === "object") {
+            parsed.user.profile_picture_url = fullUrl;
+            parsed.user.profile_pic = fullUrl;
+            parsed.user.avatar = fullUrl;
+          }
+          localStorage.setItem(k, JSON.stringify(parsed));
+        }
+      } catch {}
+    }
+    if (typeof authCtx?.setUser === "function") {
+      authCtx.setUser((prev) =>
+        prev
+          ? {
+              ...prev,
+              profile_picture_url: fullUrl,
+              profile_pic: fullUrl,
+              avatar: fullUrl,
+            }
+          : prev
+      );
+    }
+    window.dispatchEvent(new Event("profileUpdated"));
+    window.dispatchEvent(new Event("userUpdated"));
+  } catch {}
+};
 
 const WORKING_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -201,6 +253,7 @@ const Modal = ({ open, onClose, title, children, footer }) => {
 };
 
 const ManagerSettings = () => {
+  const authCtx = useAuth();
   const [toast, setToast] = useState(null);
   const isMobile = useIsMobile();
 
@@ -228,7 +281,10 @@ const ManagerSettings = () => {
     company_latitude: "10.794941",
     company_longitude: "78.680983",
     allowed_radius_meters: 200,
+    allow_wfh_access: false,
   });
+  const [radiusUnit, setRadiusUnit] = useState("m");
+  const [radiusInput, setRadiusInput] = useState("200");
   const [companyLoading, setCompanyLoading] = useState(true);
   const [companySaving, setCompanySaving] = useState(false);
 
@@ -242,7 +298,7 @@ const ManagerSettings = () => {
   const [shiftsLoading, setShiftsLoading] = useState(true);
   const [shiftModalOpen, setShiftModalOpen] = useState(false);
   const [editShift, setEditShift] = useState(null);
-  
+
   const [shiftForm, setShiftForm] = useState({
     name: "",
     start_time: "09:30",
@@ -251,7 +307,7 @@ const ManagerSettings = () => {
     end_time_2: "",
     grace_period_minutes: 15,
   });
-  
+
   const [shiftSaving, setShiftSaving] = useState(false);
 
   // Insurance
@@ -293,7 +349,26 @@ const ManagerSettings = () => {
       insuranceApi.listInsurances(),
     ])
       .then(([cRes, aRes, ptRes, shRes, insRes]) => {
-        setCompany((prev) => ({ ...prev, ...cRes.data }));
+        const loadedRadius = Number(cRes.data?.allowed_radius_meters ?? 200);
+        if (loadedRadius >= 1000) {
+          setRadiusUnit("km");
+          setRadiusInput(String(Number((loadedRadius / 1000).toFixed(3))));
+        } else {
+          setRadiusUnit("m");
+          setRadiusInput(String(loadedRadius));
+        }
+
+        setCompany((prev) => ({
+          ...prev,
+          ...cRes.data,
+          allow_wfh_access: Boolean(cRes.data?.allow_wfh_access),
+        }));
+        if (cRes.data?.company_name) {
+          syncCompanyNameToNavbar(cRes.data.company_name);
+        }
+        if (cRes.data?.company_logo_url) {
+          syncCompanyLogoToNavbar(cRes.data.company_logo_url, authCtx);
+        }
         setEmail(aRes.data.email || "");
         setNewEmail(aRes.data.email || "");
         setPtSlabs(ptRes.data || []);
@@ -309,6 +384,31 @@ const ManagerSettings = () => {
       });
   }, []);
 
+  const handleRadiusInputChange = (val) => {
+    setRadiusInput(val);
+    const num = parseFloat(val);
+    const meters = isNaN(num)
+      ? 0
+      : radiusUnit === "km"
+      ? Math.round(num * 1000)
+      : Math.round(num);
+    setCompany((c) => ({ ...c, allowed_radius_meters: meters }));
+  };
+
+  const handleRadiusUnitChange = (nextUnit) => {
+    const currentMeters = Number(company.allowed_radius_meters || 0);
+    setRadiusUnit(nextUnit);
+    if (currentMeters > 0) {
+      if (nextUnit === "km") {
+        setRadiusInput(String(Number((currentMeters / 1000).toFixed(3))));
+      } else {
+        setRadiusInput(String(currentMeters));
+      }
+    } else {
+      setRadiusInput("");
+    }
+  };
+
   const handleLogoUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -323,7 +423,11 @@ const ManagerSettings = () => {
     setUploadingLogo(true);
     try {
       const res = await api.uploadCompanyLogo(file);
-      setCompany((c) => ({ ...c, company_logo_url: res.data.logo_url }));
+      const nextLogo = res.data?.logo_url || res.data?.company_logo_url || "";
+      setCompany((c) => ({ ...c, company_logo_url: nextLogo }));
+      if (nextLogo) {
+        syncCompanyLogoToNavbar(nextLogo, authCtx);
+      }
       setToast({ message: "Logo uploaded!", type: "success" });
     } catch (err) {
       setToast({
@@ -342,6 +446,10 @@ const ManagerSettings = () => {
     setCompanySaving(true);
     try {
       await api.updateCompanySettings(company);
+      syncCompanyNameToNavbar(company.company_name || "");
+      if (company.company_logo_url) {
+        syncCompanyLogoToNavbar(company.company_logo_url, authCtx);
+      }
       setToast({ message: "Settings saved!", type: "success" });
     } catch (err) {
       setToast({
@@ -1137,8 +1245,48 @@ const ManagerSettings = () => {
                     lineHeight: 1.5,
                   }}
                 >
-                  Employees can only check-in from within this radius.
+                  Office employees can only check-in within this radius. Turn ON Accidental Work From Home for a single day to mark office employees as Accidental WFH and bypass radius check; turn OFF to restore normal radius check.
                 </div>
+
+                <div
+                  style={{
+                    padding: "10px 12px",
+                    background: "#ffffff",
+                    borderRadius: 8,
+                    border: "1px solid #bae6fd",
+                    marginBottom: 12,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 12,
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: 12.5, fontWeight: 700, color: "#0f172a" }}>
+                      Accidental Work From Home
+                    </div>
+                    <div style={{ fontSize: 11.5, color: "#64748b" }}>
+                      {Boolean(company.allow_wfh_access)
+                        ? "ON — Office-mode employees get Accidental WFH for today & radius check is off."
+                        : "OFF — Normal geo-fencing radius check is active for office employees."}
+                    </div>
+                  </div>
+                  <label style={{ display: "inline-flex", alignItems: "center", gap: 8, cursor: "pointer", margin: 0 }}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(company.allow_wfh_access)}
+                      onChange={(e) =>
+                        setCompany({ ...company, allow_wfh_access: e.target.checked })
+                      }
+                      style={{ width: 16, height: 16, accentColor: "#0284c7" }}
+                    />
+                    <span style={{ fontSize: 12, fontWeight: 700, color: Boolean(company.allow_wfh_access) ? "#059669" : "#64748b" }}>
+                      {Boolean(company.allow_wfh_access) ? "ON" : "OFF"}
+                    </span>
+                  </label>
+                </div>
+
                 <div className="row g-3">
                   <div className="col-12 col-md-4">
                     <label className="erp-label">Company Latitude</label>
@@ -1167,19 +1315,37 @@ const ManagerSettings = () => {
                     />
                   </div>
                   <div className="col-12 col-md-4">
-                    <label className="erp-label">Allowed Radius (Meters)</label>
-                    <input
-                      type="number"
-                      className="erp-input"
-                      value={company.allowed_radius_meters || ""}
-                      onChange={(e) =>
-                        setCompany({
-                          ...company,
-                          allowed_radius_meters: parseInt(e.target.value) || 0,
-                        })
-                      }
-                      placeholder="e.g., 200"
-                    />
+                    <label className="erp-label">
+                      Allowed Radius ({radiusUnit === "km" ? "KM" : "Meters"})
+                    </label>
+                    <div style={{ display: "flex", gap: 8 }}>
+                      <input
+                        type="number"
+                        step={radiusUnit === "km" ? "0.1" : "10"}
+                        min="0"
+                        className="erp-input"
+                        value={radiusInput}
+                        onChange={(e) => handleRadiusInputChange(e.target.value)}
+                        placeholder={radiusUnit === "km" ? "e.g., 1.5" : "e.g., 200"}
+                        style={{ flex: 1 }}
+                      />
+                      <select
+                        className="erp-input"
+                        value={radiusUnit}
+                        onChange={(e) => handleRadiusUnitChange(e.target.value)}
+                        style={{ width: 105, fontWeight: 600 }}
+                      >
+                        <option value="m">Meters</option>
+                        <option value="km">KM</option>
+                      </select>
+                    </div>
+                    {Number(company.allowed_radius_meters || 0) > 0 && (
+                      <small style={{ color: "#0369a1", fontSize: 11, fontWeight: 600 }}>
+                        {radiusUnit === "km"
+                          ? `= ${Number(company.allowed_radius_meters).toLocaleString("en-IN")} meters`
+                          : `= ${(Number(company.allowed_radius_meters) / 1000).toFixed(2)} km`}
+                      </small>
+                    )}
                   </div>
                 </div>
               </div>

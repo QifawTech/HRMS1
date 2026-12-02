@@ -23,6 +23,7 @@ import ManagerResignations from "./pages/manager/Resignations";
 import ManagerHolidays from "./pages/manager/Holidays";   // ← lowercase ✅
 import ManagerProjects from "./pages/manager/Projects";
 import ManagerComplaints from "./pages/manager/Complaints";
+import ManagerRequests from "./pages/manager/Requests";
 
 // ============================================
 // Employee Pages
@@ -41,6 +42,8 @@ import EmployeeResignation from "./pages/employee/Resignation";
 import EmployeeHolidays from "./pages/employee/Holidays";
 import EmployeeProjects from "./pages/employee/Projects";
 import EmployeeComplaints from "./pages/employee/Complaints";
+import EmployeeRequests from "./pages/employee/Requests";
+
 // ============================================
 // Route Wrappers
 // ============================================
@@ -81,6 +84,7 @@ function App() {
       <Route path="/manager/tasks" element={withManager(ManagerTasks)} />
       <Route path="/manager/resignations" element={withManager(ManagerResignations)} />
       <Route path="/manager/complaints" element={withManager(ManagerComplaints)} />
+      <Route path="/manager/requests" element={withManager(ManagerRequests)} />
       
       {/* ✅ FIXED — with wrapper */}
   
@@ -104,6 +108,7 @@ function App() {
       <Route path="/employee/holidays" element={withEmployee(EmployeeHolidays)} />
       <Route path="/employee/projects" element={withEmployee(EmployeeProjects)} />
       <Route path="/employee/complaints" element={withEmployee(EmployeeComplaints)} />
+      <Route path="/employee/requests" element={withEmployee(EmployeeRequests)} />
 
       {/* Defaults */}
       <Route path="/" element={<Navigate to="/login" replace />} />

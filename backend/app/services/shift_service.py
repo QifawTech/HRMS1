@@ -1,7 +1,7 @@
 from datetime import datetime
 from bson import ObjectId
 from bson.errors import InvalidId
-from app.db import shifts, employees
+from app.db import shifts, employees, get_db
 from app.utils.helpers import serialize, serialize_list
 from app.utils.time_utils import now_ist
 
@@ -15,6 +15,10 @@ def _oid(s):
 
 def _now():
     return now_ist()
+
+
+def _shift_change_col():
+    return get_db()["shift_change_requests"]
 
 
 # ============================================
@@ -217,3 +221,110 @@ def delete_shift(shift_id):
         {"$set": {"is_active": False, "updated_at": _now()}},
     )
     return r.modified_count
+
+
+# ============================================
+# SHIFT CHANGE REQUESTS
+# ============================================
+
+def _resolve_employee_info(user):
+    user = user or {}
+    emp_id = str(user.get("employee_id") or user.get("user_id") or user.get("id") or "")
+    emp_doc = None
+    oid = _oid(emp_id)
+    if oid:
+        emp_doc = employees().find_one({"_id": oid})
+    if not emp_doc and user.get("email"):
+        emp_doc = employees().find_one({"email": user.get("email")})
+
+    first = (emp_doc or user).get("first_name") or ""
+    last = (emp_doc or user).get("last_name") or ""
+    full_name = f"{first} {last}".strip() or (emp_doc or user).get("name") or "Employee"
+    emp_code = (emp_doc or user).get("employee_code") or (emp_doc or user).get("emp_code") or ""
+    dept_name = (emp_doc or user).get("department_name") or (emp_doc or user).get("department") or ""
+
+    return {
+        "employee_id": str(emp_doc["_id"]) if emp_doc and emp_doc.get("_id") else emp_id,
+        "employee_name": full_name,
+        "employee_code": emp_code,
+        "department_name": dept_name,
+    }
+
+
+def create_shift_change_request(user, data):
+    effective_date = (data.get("effective_date") or "").strip()
+    requested_shift = (data.get("requested_shift") or "").strip()
+    reason = (data.get("reason") or "").strip()
+
+    if not effective_date:
+        raise ValueError("Effective date is required")
+    if not requested_shift:
+        raise ValueError("Requested shift is required")
+    if len(reason) < 5:
+        raise ValueError("Reason must be at least 5 characters")
+
+    emp_info = _resolve_employee_info(user)
+    now = _now()
+    doc = {
+        **emp_info,
+        "effective_date": effective_date,
+        "requested_shift": requested_shift,
+        "reason": reason,
+        "status": "Pending",
+        "created_at": now,
+        "updated_at": now,
+    }
+    res = _shift_change_col().insert_one(doc)
+    doc["_id"] = res.inserted_id
+    return serialize(doc)
+
+
+def get_my_shift_change_requests(user):
+    emp_info = _resolve_employee_info(user)
+    query = {}
+    if emp_info.get("employee_id"):
+        query = {"employee_id": emp_info["employee_id"]}
+    elif emp_info.get("employee_name"):
+        query = {"employee_name": emp_info["employee_name"]}
+
+    docs = list(_shift_change_col().find(query).sort("created_at", -1))
+    return serialize_list(docs)
+
+
+def list_shift_change_requests(status=None):
+    query = {}
+    if status and status != "All":
+        query["status"] = status
+    docs = list(_shift_change_col().find(query).sort("created_at", -1))
+    return serialize_list(docs)
+
+
+def review_shift_change_request(req_id, data, reviewer=None):
+    oid = _oid(req_id)
+    if not oid:
+        raise ValueError("Invalid request ID")
+
+    existing = _shift_change_col().find_one({"_id": oid})
+    if not existing:
+        raise ValueError("Shift change request not found")
+
+    next_status = (data.get("status") or "").strip()
+    if next_status not in ("Approved", "Rejected", "Pending"):
+        raise ValueError("Invalid status")
+
+    reviewer_name = ""
+    if isinstance(reviewer, dict):
+        reviewer_name = f"{reviewer.get('first_name', '')} {reviewer.get('last_name', '')}".strip() or reviewer.get("name") or reviewer.get("email") or ""
+
+    update_fields = {
+        "status": next_status,
+        "reviewer_name": reviewer_name,
+        "reviewed_at": _now(),
+        "updated_at": _now(),
+    }
+    if "manager_note" in data:
+        update_fields["manager_note"] = (data.get("manager_note") or "").strip()
+
+    _shift_change_col().update_one({"_id": oid}, {"$set": update_fields})
+    updated = _shift_change_col().find_one({"_id": oid})
+    return serialize(updated)

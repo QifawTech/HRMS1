@@ -61,6 +61,7 @@ def create_app():
     from app.routes.holiday_routes import holiday_bp
     from app.routes.project_routes import project_bp
     from app.routes.complaint_routes import complaint_bp
+    from app.routes.wfh_routes import wfh_bp
 
     # ============================================
     # Register blueprints
@@ -85,6 +86,7 @@ def create_app():
     app.register_blueprint(holiday_bp, url_prefix="/api/holidays")
     app.register_blueprint(project_bp, url_prefix="/api/projects")
     app.register_blueprint(complaint_bp, url_prefix="/api/complaints")
+    app.register_blueprint(wfh_bp, url_prefix="/api/wfh")
 
     # ============================================
     # Health check

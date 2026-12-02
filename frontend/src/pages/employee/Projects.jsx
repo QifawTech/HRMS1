@@ -6,12 +6,15 @@ import {
   Clock,
   CheckCircle2,
   User,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import Layout from "../../components/layout/Layout";
 import Toast from "../../components/common/Toast";
 import * as api from "../../api/projectApi";
 
 const FONT = "'Inter', 'Segoe UI', -apple-system, sans-serif";
+const PAGE_SIZE = 6;
 
 const STATUS_STYLES = {
   ACTIVE: { bg: "#f0fdf4", color: "#14532d", border: "#bbf7d0", label: "Active" },
@@ -37,11 +40,15 @@ const EmployeeProjects = () => {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState(null);
+  const [currentPage, setCurrentPage] = useState(1);
 
   useEffect(() => {
     api
       .getMyProjects()
-      .then((r) => setItems(Array.isArray(r.data) ? r.data : []))
+      .then((r) => {
+        setItems(Array.isArray(r.data) ? r.data : []);
+        setCurrentPage(1);
+      })
       .catch(() =>
         setToast({ message: "Failed to load projects", type: "error" })
       )
@@ -62,14 +69,23 @@ const EmployeeProjects = () => {
     return new Date(b.start_date || 0) - new Date(a.start_date || 0);
   });
 
+  const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedItems = sorted.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE
+  );
+
   return (
     <Layout>
       <style>{`
         .ep-page * { font-family: ${FONT}; }
         .ep-page {
           font-family: ${FONT};
-          max-width: 1100px;
-          margin: 0 auto;
+          width: 100%;
+          max-width: 100%;
+          margin-left: 0;
+          margin-right: auto;
           color: #18181b;
           padding-bottom: 60px;
           -webkit-font-smoothing: antialiased;
@@ -314,6 +330,50 @@ const EmployeeProjects = () => {
           letter-spacing: 0.2px;
         }
 
+        /* PAGINATION */
+        .ep-pagination {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          margin-top: 18px;
+          padding: 12px 16px;
+          background: white;
+          border: 1px solid #e4e4e7;
+          border-radius: 12px;
+          flex-wrap: wrap;
+        }
+        .ep-page-btns {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          flex-wrap: wrap;
+        }
+        .ep-page-btn {
+          min-width: 34px;
+          height: 34px;
+          padding: 0 10px;
+          border-radius: 8px;
+          border: 1px solid #e4e4e7;
+          background: white;
+          color: #3f3f46;
+          font-size: 12.5px;
+          font-weight: 600;
+          cursor: pointer;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .ep-page-btn.active {
+          background: #09090b;
+          border-color: #09090b;
+          color: white;
+        }
+        .ep-page-btn:disabled {
+          opacity: 0.45;
+          cursor: not-allowed;
+        }
+
         /* EMPTY / LOADING */
         .ep-empty {
           background: white;
@@ -368,6 +428,7 @@ const EmployeeProjects = () => {
           .ep-stat-label { font-size: 10px; }
           .ep-grid { grid-template-columns: 1fr; }
           .ep-card { padding: 16px; }
+          .ep-pagination { justify-content: center; text-align: center; padding: 10px 12px; }
         }
       `}</style>
 
@@ -429,7 +490,7 @@ const EmployeeProjects = () => {
 
             {/* CARDS */}
             <div className="ep-grid">
-              {sorted.map((p) => {
+              {paginatedItems.map((p) => {
                 const st = STATUS_STYLES[p.status] || STATUS_STYLES.ACTIVE;
                 const team = p.assigned_employees_detail || [];
 
@@ -517,6 +578,55 @@ const EmployeeProjects = () => {
                   </div>
                 );
               })}
+            </div>
+
+            {/* PAGINATION */}
+            <div className="ep-pagination">
+              <div style={{ fontSize: 12.5, color: "#71717a" }}>
+                Showing{" "}
+                <strong>{(safePage - 1) * PAGE_SIZE + 1}</strong>–
+                <strong>{Math.min(safePage * PAGE_SIZE, sorted.length)}</strong>{" "}
+                of <strong>{sorted.length}</strong> projects
+              </div>
+
+              <div className="ep-page-btns">
+                <button
+                  type="button"
+                  className="ep-page-btn"
+                  disabled={safePage <= 1}
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  aria-label="Previous page"
+                >
+                  <ChevronLeft size={14} />
+                </button>
+
+                {Array.from({ length: totalPages }, (_, idx) => idx + 1).map(
+                  (pageNum) => (
+                    <button
+                      key={pageNum}
+                      type="button"
+                      className={`ep-page-btn ${
+                        pageNum === safePage ? "active" : ""
+                      }`}
+                      onClick={() => setCurrentPage(pageNum)}
+                    >
+                      {pageNum}
+                    </button>
+                  )
+                )}
+
+                <button
+                  type="button"
+                  className="ep-page-btn"
+                  disabled={safePage >= totalPages}
+                  onClick={() =>
+                    setCurrentPage((p) => Math.min(totalPages, p + 1))
+                  }
+                  aria-label="Next page"
+                >
+                  <ChevronRight size={14} />
+                </button>
+              </div>
             </div>
           </>
         )}

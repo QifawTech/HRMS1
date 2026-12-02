@@ -12,12 +12,16 @@ import {
   Loader2,
   Edit2,
   Save,
-  X,
   TrendingUp,
   CheckCircle2,
   AlertTriangle,
   Clock,
   PartyPopper,
+  User,
+  Droplets,
+  ShieldAlert,
+  Landmark,
+  BadgeCheck,
 } from "lucide-react";
 import Layout from "../../components/layout/Layout";
 import Toast from "../../components/common/Toast";
@@ -29,6 +33,36 @@ import * as holidayApi from "../../api/holidayApi";
 
 const FONT = "'Inter', 'Segoe UI', -apple-system, sans-serif";
 
+const syncProfilePicToNavbar = (picUrl) => {
+  if (!picUrl) return;
+  const fullUrl = getFullFileUrl(picUrl) || picUrl;
+  try {
+    localStorage.setItem("profile_picture_url", fullUrl);
+    localStorage.setItem("userAvatar", fullUrl);
+    const keys = ["user", "authUser", "currentUser", "profile", "employeeProfile"];
+    for (const k of keys) {
+      const raw = localStorage.getItem(k);
+      if (!raw) continue;
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          parsed.profile_picture_url = fullUrl;
+          parsed.profile_pic = fullUrl;
+          parsed.avatar = fullUrl;
+          if (parsed.user && typeof parsed.user === "object") {
+            parsed.user.profile_picture_url = fullUrl;
+            parsed.user.profile_pic = fullUrl;
+            parsed.user.avatar = fullUrl;
+          }
+          localStorage.setItem(k, JSON.stringify(parsed));
+        }
+      } catch {}
+    }
+    window.dispatchEvent(new Event("profileUpdated"));
+    window.dispatchEvent(new Event("userUpdated"));
+  } catch {}
+};
+
 const formatDateShort = (dateStr) => {
   if (!dateStr) return "—";
   try {
@@ -39,6 +73,18 @@ const formatDateShort = (dateStr) => {
     });
   } catch {
     return dateStr;
+  }
+};
+
+const formatTime12 = (t) => {
+  if (!t) return "—";
+  try {
+    const [h, m] = t.split(":").map(Number);
+    const ampm = h >= 12 ? "PM" : "AM";
+    const h12 = h % 12 || 12;
+    return `${String(h12).padStart(2, "0")}:${String(m).padStart(2, "0")} ${ampm}`;
+  } catch {
+    return t;
   }
 };
 
@@ -104,6 +150,9 @@ const EmployeeProfile = () => {
     try {
       const res = await api.getMyProfile();
       setProfile(res.data);
+      if (res.data?.profile_picture_url) {
+        syncProfilePicToNavbar(res.data.profile_picture_url);
+      }
       setEditForm({
         phone: res.data.phone || "",
         address: res.data.address || "",
@@ -198,7 +247,9 @@ const EmployeeProfile = () => {
     setUploadingPic(true);
     try {
       const res = await api.uploadProfilePicture(file);
-      setProfile((p) => ({ ...p, profile_picture_url: res.data.picture_url }));
+      const nextPicUrl = res.data.picture_url;
+      setProfile((p) => ({ ...p, profile_picture_url: nextPicUrl }));
+      syncProfilePicToNavbar(nextPicUrl);
       setToast({ message: "Profile picture updated!", type: "success" });
     } catch (err) {
       setToast({
@@ -249,9 +300,29 @@ const EmployeeProfile = () => {
   const initials = `${profile.first_name?.[0] || ""}${profile.last_name?.[0] || ""}`;
   const fullName = `${profile.first_name} ${profile.last_name}`;
 
-  // Use centralized getFullFileUrl
   const profilePicUrl = getFullFileUrl(profile.profile_picture_url);
   const hasPicture = !!profilePicUrl;
+
+  const shiftTimingText =
+    profile.shift_start && profile.shift_end
+      ? `${formatTime12(profile.shift_start)} - ${formatTime12(profile.shift_end)}`
+      : "—";
+
+  const emergencyContactText = [
+    profile.emergency_name,
+    profile.emergency_relation ? `(${profile.emergency_relation})` : null,
+    profile.emergency_phone ? `• ${profile.emergency_phone}` : null,
+  ]
+    .filter(Boolean)
+    .join(" ") || "—";
+
+  const bankInfoText = [
+    profile.bank_name,
+    profile.bank_account_no ? `A/C: ${profile.bank_account_no}` : null,
+    profile.ifsc_code ? `IFSC: ${profile.ifsc_code}` : null,
+  ]
+    .filter(Boolean)
+    .join(" • ") || "—";
 
   return (
     <Layout>
@@ -483,13 +554,16 @@ const EmployeeProfile = () => {
                 {profile.designation_title && (
                   <Pill icon={Briefcase} text={profile.designation_title} />
                 )}
+                {profile.employment_type && (
+                  <Pill icon={BadgeCheck} text={profile.employment_type} />
+                )}
               </div>
             </div>
           </div>
         </div>
 
-        {/* Info Grid */}
-        <div className="row g-3 mb-4">
+        {/* Main Employee Details Grid */}
+        <div className="row g-3 mb-3">
           <div className="col-12 col-md-4">
             <InfoCard Icon={Phone} label="Phone" value={profile.phone || "—"} />
           </div>
@@ -502,10 +576,54 @@ const EmployeeProfile = () => {
           </div>
           <div className="col-12 col-md-4">
             <InfoCard
+              Icon={Calendar}
+              label="Date of Birth"
+              value={formatDateShort(profile.dob)}
+            />
+          </div>
+          <div className="col-12 col-md-4">
+            <InfoCard Icon={User} label="Gender" value={profile.gender || "—"} />
+          </div>
+          <div className="col-12 col-md-4">
+            <InfoCard
+              Icon={Droplets}
+              label="Blood Group"
+              value={profile.blood_group || "—"}
+            />
+          </div>
+          <div className="col-12 col-md-4">
+            <InfoCard
+              Icon={Clock}
+              label="Shift & Timing"
+              value={
+                profile.shift_name
+                  ? `${profile.shift_name} (${shiftTimingText})`
+                  : "Default Shift"
+              }
+              truncate
+            />
+          </div>
+          <div className="col-12 col-md-6">
+            <InfoCard
+              Icon={ShieldAlert}
+              label="Emergency Contact"
+              value={emergencyContactText}
+              truncate
+            />
+          </div>
+          <div className="col-12 col-md-6">
+            <InfoCard
+              Icon={Landmark}
+              label="Bank Details"
+              value={bankInfoText}
+              truncate
+            />
+          </div>
+          <div className="col-12">
+            <InfoCard
               Icon={MapPin}
               label="Address"
               value={profile.address || "—"}
-              truncate
             />
           </div>
         </div>
@@ -1033,7 +1151,7 @@ const DayTile = ({ label, value, Icon, color, bg, border, tag }) => (
           borderRadius: 6,
         }}
       >
-        ? {tag}
+- {tag}
       </div>
     )}
   </div>

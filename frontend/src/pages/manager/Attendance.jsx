@@ -432,285 +432,330 @@ const EmployeeReportModal = ({ open, onClose, employee }) => {
                       </tr>
                     </thead>
                     <tbody>
-                      {data.records.map((r) => (
-                        <tr key={r._id}>
-                          <td style={{ padding: "8px 10px", fontSize: 12 }}>
-                            {formatDateShort(r.date)}
-                          </td>
-                          <td style={{ padding: "8px 10px" }}>
-                            <span
+                      {data.records.map((r) => {
+                        const isAccidentalWfh =
+                          (r.work_mode || "").toUpperCase() === "ACCIDENTAL_WFH";
+
+                        return (
+                          <tr key={r._id}>
+                            <td style={{ padding: "8px 10px", fontSize: 12 }}>
+                              <div>{formatDateShort(r.date)}</div>
+                              {isAccidentalWfh && (
+                                <div
+                                  style={{
+                                    marginTop: 3,
+                                    display: "inline-block",
+                                    padding: "1px 6px",
+                                    borderRadius: 5,
+                                    background: "#e0f2fe",
+                                    color: "#0369a1",
+                                    fontSize: 9.5,
+                                    fontWeight: 700,
+                                  }}
+                                >
+                                  Accidental WFH
+                                </div>
+                              )}
+                            </td>
+                            <td style={{ padding: "8px 10px" }}>
+                              <span
+                                style={{
+                                  color: r.is_late ? "#dc2626" : "#059669",
+                                  fontWeight: 600,
+                                  fontVariantNumeric: "tabular-nums",
+                                }}
+                              >
+                                {formatTime(r.check_in)}
+                              </span>
+                              {r.is_late && (
+                                <div
+                                  style={{ fontSize: 10, color: "#dc2626" }}
+                                >
+                                  Late {formatMinutes(r.late_minutes)}
+                                </div>
+                              )}
+                            </td>
+                            <td style={{ padding: "8px 10px" }}>
+                              <span
+                                style={{
+                                  color: r.is_early_logout
+                                    ? "#dc2626"
+                                    : "#d97706",
+                                  fontWeight: 600,
+                                  fontVariantNumeric: "tabular-nums",
+                                }}
+                              >
+                                {formatTime(r.check_out)}
+                              </span>
+                              {r.is_early_logout && (
+                                <div
+                                  style={{ fontSize: 10, color: "#dc2626" }}
+                                >
+                                  Early {formatMinutes(r.early_minutes)}
+                                </div>
+                              )}
+                            </td>
+                            <td
                               style={{
-                                color: r.is_late ? "#dc2626" : "#059669",
+                                padding: "8px 10px",
                                 fontWeight: 600,
                                 fontVariantNumeric: "tabular-nums",
                               }}
                             >
-                              {formatTime(r.check_in)}
-                            </span>
-                            {r.is_late && (
-                              <div
-                                style={{ fontSize: 10, color: "#dc2626" }}
-                              >
-                                Late {formatMinutes(r.late_minutes)}
-                              </div>
-                            )}
-                          </td>
-                          <td style={{ padding: "8px 10px" }}>
-                            <span
-                              style={{
-                                color: r.is_early_logout
-                                  ? "#dc2626"
-                                  : "#d97706",
-                                fontWeight: 600,
-                                fontVariantNumeric: "tabular-nums",
-                              }}
-                            >
-                              {formatTime(r.check_out)}
-                            </span>
-                            {r.is_early_logout && (
-                              <div
-                                style={{ fontSize: 10, color: "#dc2626" }}
-                              >
-                                Early {formatMinutes(r.early_minutes)}
-                              </div>
-                            )}
-                          </td>
-                          <td
-                            style={{
-                              padding: "8px 10px",
-                              fontWeight: 600,
-                              fontVariantNumeric: "tabular-nums",
-                            }}
-                          >
-                            {formatHours(r.working_hours)}
-                          </td>
-                          <td style={{ padding: "8px 10px" }}>
-                            {r.is_late && r.is_early_logout ? (
-                              <span
-                                className="erp-badge"
-                                style={{
-                                  background: "#fee2e2",
-                                  color: "#991b1b",
-                                  fontSize: 10,
-                                }}
-                              >
-                                Late+Early
-                              </span>
-                            ) : r.is_late ? (
-                              <span
-                                className="erp-badge"
-                                style={{
-                                  background: "#fef3c7",
-                                  color: "#92400e",
-                                  fontSize: 10,
-                                }}
-                              >
-                                Late
-                              </span>
-                            ) : r.is_early_logout ? (
-                              <span
-                                className="erp-badge"
-                                style={{
-                                  background: "#fef3c7",
-                                  color: "#92400e",
-                                  fontSize: 10,
-                                }}
-                              >
-                                Early
-                              </span>
-                            ) : (
-                              <span
-                                className="erp-badge erp-badge-green"
-                                style={{ fontSize: 10 }}
-                              >
-                                Present
-                              </span>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
+                              {formatHours(r.working_hours)}
+                            </td>
+                            <td style={{ padding: "8px 10px" }}>
+                              {r.is_late && r.is_early_logout ? (
+                                <span
+                                  className="erp-badge"
+                                  style={{
+                                    background: "#fee2e2",
+                                    color: "#991b1b",
+                                    fontSize: 10,
+                                  }}
+                                >
+                                  Late+Early
+                                </span>
+                              ) : r.is_late ? (
+                                <span
+                                  className="erp-badge"
+                                  style={{
+                                    background: "#fef3c7",
+                                    color: "#92400e",
+                                    fontSize: 10,
+                                  }}
+                                >
+                                  Late
+                                </span>
+                              ) : r.is_early_logout ? (
+                                <span
+                                  className="erp-badge"
+                                  style={{
+                                    background: "#fef3c7",
+                                    color: "#92400e",
+                                    fontSize: 10,
+                                  }}
+                                >
+                                  Early
+                                </span>
+                              ) : (
+                                <span
+                                  className="erp-badge erp-badge-green"
+                                  style={{ fontSize: 10 }}
+                                >
+                                  Present
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
 
                 {/* Mobile Cards */}
                 <div className="d-md-none" style={{ padding: 10 }}>
-                  {data.records.map((r) => (
-                    <div
-                      key={r._id}
-                      style={{
-                        padding: 12,
-                        border: "1px solid #e2e8f0",
-                        borderRadius: 10,
-                        marginBottom: 10,
-                        background: "white",
-                        fontFamily: FONT,
-                      }}
-                    >
+                  {data.records.map((r) => {
+                    const isAccidentalWfh =
+                      (r.work_mode || "").toUpperCase() === "ACCIDENTAL_WFH";
+
+                    return (
                       <div
+                        key={r._id}
                         style={{
-                          display: "flex",
-                          justifyContent: "space-between",
-                          alignItems: "center",
+                          padding: 12,
+                          border: "1px solid #e2e8f0",
+                          borderRadius: 10,
                           marginBottom: 10,
+                          background: "white",
+                          fontFamily: FONT,
                         }}
                       >
                         <div
                           style={{
-                            fontWeight: 700,
-                            fontSize: 13,
-                            color: "#0f172a",
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "flex-start",
+                            marginBottom: 10,
+                            gap: 8,
                           }}
                         >
-                          {formatDateShort(r.date)}
+                          <div>
+                            <div
+                              style={{
+                                fontWeight: 700,
+                                fontSize: 13,
+                                color: "#0f172a",
+                              }}
+                            >
+                              {formatDateShort(r.date)}
+                            </div>
+                            {isAccidentalWfh && (
+                              <div
+                                style={{
+                                  marginTop: 4,
+                                  display: "inline-block",
+                                  padding: "2px 7px",
+                                  borderRadius: 5,
+                                  background: "#e0f2fe",
+                                  color: "#0369a1",
+                                  fontSize: 10,
+                                  fontWeight: 700,
+                                }}
+                              >
+                                Accidental Work From Home
+                              </div>
+                            )}
+                          </div>
+                          {r.is_late && r.is_early_logout ? (
+                            <span
+                              className="erp-badge"
+                              style={{
+                                background: "#fee2e2",
+                                color: "#991b1b",
+                                fontSize: 10,
+                              }}
+                            >
+                              Late+Early
+                            </span>
+                          ) : r.is_late ? (
+                            <span
+                              className="erp-badge"
+                              style={{
+                                background: "#fef3c7",
+                                color: "#92400e",
+                                fontSize: 10,
+                              }}
+                            >
+                              Late
+                            </span>
+                          ) : r.is_early_logout ? (
+                            <span
+                              className="erp-badge"
+                              style={{
+                                background: "#fef3c7",
+                                color: "#92400e",
+                                fontSize: 10,
+                              }}
+                            >
+                              Early
+                            </span>
+                          ) : (
+                            <span
+                              className="erp-badge erp-badge-green"
+                              style={{ fontSize: 10 }}
+                            >
+                              Present
+                            </span>
+                          )}
                         </div>
-                        {r.is_late && r.is_early_logout ? (
-                          <span
-                            className="erp-badge"
-                            style={{
-                              background: "#fee2e2",
-                              color: "#991b1b",
-                              fontSize: 10,
-                            }}
-                          >
-                            Late+Early
-                          </span>
-                        ) : r.is_late ? (
-                          <span
-                            className="erp-badge"
-                            style={{
-                              background: "#fef3c7",
-                              color: "#92400e",
-                              fontSize: 10,
-                            }}
-                          >
-                            Late
-                          </span>
-                        ) : r.is_early_logout ? (
-                          <span
-                            className="erp-badge"
-                            style={{
-                              background: "#fef3c7",
-                              color: "#92400e",
-                              fontSize: 10,
-                            }}
-                          >
-                            Early
-                          </span>
-                        ) : (
-                          <span
-                            className="erp-badge erp-badge-green"
-                            style={{ fontSize: 10 }}
-                          >
-                            Present
-                          </span>
-                        )}
-                      </div>
 
-                      <div
-                        style={{
-                          display: "grid",
-                          gridTemplateColumns: "1fr 1fr",
-                          gap: "8px 12px",
-                          fontSize: 12.5,
-                        }}
-                      >
-                        <div>
-                          <div
-                            style={{
-                              fontSize: 10,
-                              color: "#94a3b8",
-                              fontWeight: 700,
-                              textTransform: "uppercase",
-                              letterSpacing: 0.3,
-                            }}
-                          >
-                            Check In
-                          </div>
-                          <div
-                            style={{
-                              fontWeight: 600,
-                              marginTop: 2,
-                              color: r.is_late ? "#dc2626" : "#059669",
-                              fontVariantNumeric: "tabular-nums",
-                            }}
-                          >
-                            {formatTime(r.check_in)}
-                          </div>
-                          {r.is_late && (
+                        <div
+                          style={{
+                            display: "grid",
+                            gridTemplateColumns: "1fr 1fr",
+                            gap: "8px 12px",
+                            fontSize: 12.5,
+                          }}
+                        >
+                          <div>
                             <div
                               style={{
                                 fontSize: 10,
-                                color: "#dc2626",
-                                marginTop: 1,
+                                color: "#94a3b8",
+                                fontWeight: 700,
+                                textTransform: "uppercase",
+                                letterSpacing: 0.3,
                               }}
                             >
-                              Late {formatMinutes(r.late_minutes)}
+                              Check In
                             </div>
-                          )}
-                        </div>
-                        <div>
-                          <div
-                            style={{
-                              fontSize: 10,
-                              color: "#94a3b8",
-                              fontWeight: 700,
-                              textTransform: "uppercase",
-                              letterSpacing: 0.3,
-                            }}
-                          >
-                            Check Out
+                            <div
+                              style={{
+                                fontWeight: 600,
+                                marginTop: 2,
+                                color: r.is_late ? "#dc2626" : "#059669",
+                                fontVariantNumeric: "tabular-nums",
+                              }}
+                            >
+                              {formatTime(r.check_in)}
+                            </div>
+                            {r.is_late && (
+                              <div
+                                style={{
+                                  fontSize: 10,
+                                  color: "#dc2626",
+                                  marginTop: 1,
+                                }}
+                              >
+                                Late {formatMinutes(r.late_minutes)}
+                              </div>
+                            )}
                           </div>
-                          <div
-                            style={{
-                              fontWeight: 600,
-                              marginTop: 2,
-                              color: r.is_early_logout
-                                ? "#dc2626"
-                                : "#d97706",
-                              fontVariantNumeric: "tabular-nums",
-                            }}
-                          >
-                            {formatTime(r.check_out)}
-                          </div>
-                          {r.is_early_logout && (
+                          <div>
                             <div
                               style={{
                                 fontSize: 10,
-                                color: "#dc2626",
-                                marginTop: 1,
+                                color: "#94a3b8",
+                                fontWeight: 700,
+                                textTransform: "uppercase",
+                                letterSpacing: 0.3,
                               }}
                             >
-                              Early {formatMinutes(r.early_minutes)}
+                              Check Out
                             </div>
-                          )}
-                        </div>
-                        <div>
-                          <div
-                            style={{
-                              fontSize: 10,
-                              color: "#94a3b8",
-                              fontWeight: 700,
-                              textTransform: "uppercase",
-                              letterSpacing: 0.3,
-                            }}
-                          >
-                            Hours
+                            <div
+                              style={{
+                                fontWeight: 600,
+                                marginTop: 2,
+                                color: r.is_early_logout
+                                  ? "#dc2626"
+                                  : "#d97706",
+                                fontVariantNumeric: "tabular-nums",
+                              }}
+                            >
+                              {formatTime(r.check_out)}
+                            </div>
+                            {r.is_early_logout && (
+                              <div
+                                style={{
+                                  fontSize: 10,
+                                  color: "#dc2626",
+                                  marginTop: 1,
+                                }}
+                              >
+                                Early {formatMinutes(r.early_minutes)}
+                              </div>
+                            )}
                           </div>
-                          <div
-                            style={{
-                              fontWeight: 700,
-                              marginTop: 2,
-                              color: "#4f46e5",
-                              fontVariantNumeric: "tabular-nums",
-                            }}
-                          >
-                            {formatHours(r.working_hours)}
+                          <div>
+                            <div
+                              style={{
+                                fontSize: 10,
+                                color: "#94a3b8",
+                                fontWeight: 700,
+                                textTransform: "uppercase",
+                                letterSpacing: 0.3,
+                              }}
+                            >
+                              Hours
+                            </div>
+                            <div
+                              style={{
+                                fontWeight: 700,
+                                marginTop: 2,
+                                color: "#4f46e5",
+                                fontVariantNumeric: "tabular-nums",
+                              }}
+                            >
+                              {formatHours(r.working_hours)}
+                            </div>
                           </div>
                         </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </>
             )}
@@ -738,6 +783,7 @@ const Attendance = () => {
 
   const [selectedDate, setSelectedDate] = useState(getTodayDateStr);
   const [filterDept, setFilterDept] = useState("");
+  const [filterWorkMode, setFilterWorkMode] = useState("ALL");
   const [search, setSearch] = useState("");
   const [reportEmployee, setReportEmployee] = useState(null);
 
@@ -766,6 +812,12 @@ const Attendance = () => {
   }, [load]);
 
   const summary = data.summary || {};
+  const filteredRecords =
+    filterWorkMode === "ACCIDENTAL_WFH"
+      ? (data.records || []).filter(
+          (r) => (r.work_mode || "").toUpperCase() === "ACCIDENTAL_WFH"
+        )
+      : data.records || [];
 
   return (
     <Layout>
@@ -862,7 +914,18 @@ const Attendance = () => {
                 ))}
               </select>
             </div>
-            <div className="col-12 col-md-6">
+            <div className="col-12 col-md-3">
+              <label className="erp-label">Work Mode Filter</label>
+              <select
+                className="erp-input"
+                value={filterWorkMode}
+                onChange={(e) => setFilterWorkMode(e.target.value)}
+              >
+                <option value="ALL">All Employees</option>
+                <option value="ACCIDENTAL_WFH">Accidental WFH Only</option>
+              </select>
+            </div>
+            <div className="col-12 col-md-3">
               <label className="erp-label">Search Employee</label>
               <div className="erp-input-wrapper">
                 <Search size={16} className="erp-input-icon" />
@@ -881,15 +944,31 @@ const Attendance = () => {
           style={{
             display: "flex",
             alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
             gap: 8,
             marginBottom: 12,
             paddingLeft: 4,
           }}
         >
-          <CalendarIcon size={16} color="#4f46e5" />
-          <span style={{ fontSize: 13.5, fontWeight: 600 }}>
-            {formatDateLong(selectedDate)}
-          </span>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <CalendarIcon size={16} color="#4f46e5" />
+            <span style={{ fontSize: 13.5, fontWeight: 600 }}>
+              {formatDateLong(selectedDate)}
+            </span>
+          </div>
+          {filterWorkMode === "ACCIDENTAL_WFH" && (
+            <span
+              className="erp-badge"
+              style={{
+                background: "#e0f2fe",
+                color: "#0369a1",
+                fontWeight: 700,
+              }}
+            >
+              Accidental WFH: {filteredRecords.length}
+            </span>
+          )}
         </div>
 
         <div className="row g-3 mb-3">
@@ -931,12 +1010,14 @@ const Attendance = () => {
             <div className="spinner-border spinner-border-sm me-2" />
             Loading attendance...
           </div>
-        ) : data.records.length === 0 ? (
+        ) : filteredRecords.length === 0 ? (
           <div className="erp-card text-center py-5">
             <Users size={42} color="#d1d5db" style={{ marginBottom: 12 }} />
             <h5 style={{ fontWeight: 600 }}>No records found</h5>
             <p style={{ color: "#6b7280", margin: 0 }}>
-              No attendance data for this date
+              {filterWorkMode === "ACCIDENTAL_WFH"
+                ? "No Accidental WFH records for this date"
+                : "No attendance data for this date"}
             </p>
           </div>
         ) : (
@@ -959,127 +1040,148 @@ const Attendance = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {data.records.map((r) => (
-                      <tr
-                        key={r.employee_id}
-                        onClick={() => setReportEmployee(r)}
-                        style={{
-                          cursor: "pointer",
-                          opacity: r.status === "ABSENT" ? 0.65 : 1,
-                        }}
-                        title="Click for full report"
-                      >
-                        <td>
-                          <div className="d-flex align-items-center gap-2">
-                            <div
-                              className="erp-avatar"
-                              style={
-                                r.status === "ABSENT"
-                                  ? { background: "#9ca3af" }
-                                  : {}
-                              }
-                            >
-                              {r.employee_name
-                                ?.split(" ")
-                                .map((n) => n[0])
-                                .slice(0, 2)
-                                .join("")}
-                            </div>
-                            <div>
-                              <div style={{ fontWeight: 600 }}>
-                                {r.employee_name}
-                              </div>
-                              <div
-                                style={{ fontSize: 12, color: "#6b7280" }}
-                              >
-                                {r.employee_code}
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-                        <td>
-                          {r.department_name ? (
-                            <span className="erp-badge erp-badge-blue">
-                              <Building2 size={11} />
-                              {r.department_name}
-                            </span>
-                          ) : (
-                            <span style={{ color: "#9ca3af" }}>—</span>
-                          )}
-                        </td>
-                        <td>
-                          <div
-                            style={{
-                              fontVariantNumeric: "tabular-nums",
-                              fontWeight: 600,
-                              color: r.check_in
-                                ? r.is_late
-                                  ? "#dc2626"
-                                  : "#059669"
-                                : "#9ca3af",
-                            }}
-                          >
-                            {formatTime(r.check_in)}
-                          </div>
-                          {r.check_in && r.is_late && (
-                            <div
-                              style={{
-                                fontSize: 10.5,
-                                color: "#dc2626",
-                                fontWeight: 600,
-                              }}
-                            >
-                              ⚠️ Late {formatMinutes(r.late_minutes)}
-                            </div>
-                          )}
-                        </td>
-                        <td>
-                          <div
-                            style={{
-                              fontVariantNumeric: "tabular-nums",
-                              fontWeight: 600,
-                              color: r.check_out
-                                ? r.is_early_logout
-                                  ? "#dc2626"
-                                  : "#d97706"
-                                : "#9ca3af",
-                            }}
-                          >
-                            {formatTime(r.check_out)}
-                          </div>
-                          {r.check_out && r.is_early_logout && (
-                            <div
-                              style={{
-                                fontSize: 10.5,
-                                color: "#dc2626",
-                                fontWeight: 600,
-                              }}
-                            >
-                              ⚠️ Early {formatMinutes(r.early_minutes)}
-                            </div>
-                          )}
-                        </td>
-                        <td
+                    {filteredRecords.map((r) => {
+                      const isAccidentalWfh =
+                        (r.work_mode || "").toUpperCase() === "ACCIDENTAL_WFH";
+
+                      return (
+                        <tr
+                          key={r.employee_id}
+                          onClick={() => setReportEmployee(r)}
                           style={{
-                            fontVariantNumeric: "tabular-nums",
-                            fontWeight: 600,
+                            cursor: "pointer",
+                            opacity: r.status === "ABSENT" ? 0.65 : 1,
                           }}
+                          title="Click for full report"
                         >
-                          {formatHours(r.working_hours)}
-                        </td>
-                        <td>
-                          {r.status === "PRESENT" && (
-                            <span className="erp-badge erp-badge-green">● Present</span>
-                          )}
-                          {r.status === "WORKING" && (
-                            <span className="erp-badge erp-badge-blue">● Working</span>
-                          )}
-                          {r.status === "ABSENT" && (
-                            <span className="erp-badge erp-badge-gray">● Absent</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
+                          <td>
+                            <div className="d-flex align-items-center gap-2">
+                              <div
+                                className="erp-avatar"
+                                style={
+                                  r.status === "ABSENT"
+                                    ? { background: "#9ca3af" }
+                                    : {}
+                                }
+                              >
+                                {r.employee_name
+                                  ?.split(" ")
+                                  .map((n) => n[0])
+                                  .slice(0, 2)
+                                  .join("")}
+                              </div>
+                              <div>
+                                <div style={{ fontWeight: 600 }}>
+                                  {r.employee_name}
+                                </div>
+                                <div
+                                  style={{ fontSize: 12, color: "#6b7280" }}
+                                >
+                                  {r.employee_code}
+                                </div>
+                                {isAccidentalWfh && (
+                                  <div
+                                    style={{
+                                      marginTop: 4,
+                                      display: "inline-block",
+                                      padding: "2px 8px",
+                                      borderRadius: 6,
+                                      background: "#e0f2fe",
+                                      color: "#0369a1",
+                                      fontSize: 10.5,
+                                      fontWeight: 700,
+                                    }}
+                                  >
+                                    Accidental Work From Home
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          </td>
+                          <td>
+                            {r.department_name ? (
+                              <span className="erp-badge erp-badge-blue">
+                                <Building2 size={11} />
+                                {r.department_name}
+                              </span>
+                            ) : (
+                              <span style={{ color: "#9ca3af" }}>—</span>
+                            )}
+                          </td>
+                          <td>
+                            <div
+                              style={{
+                                fontVariantNumeric: "tabular-nums",
+                                fontWeight: 600,
+                                color: r.check_in
+                                  ? r.is_late
+                                    ? "#dc2626"
+                                    : "#059669"
+                                  : "#9ca3af",
+                              }}
+                            >
+                              {formatTime(r.check_in)}
+                            </div>
+                            {r.check_in && r.is_late && (
+                              <div
+                                style={{
+                                  fontSize: 10.5,
+                                  color: "#dc2626",
+                                  fontWeight: 600,
+                                }}
+                              >
+                                ⚠️ Late {formatMinutes(r.late_minutes)}
+                              </div>
+                            )}
+                          </td>
+                          <td>
+                            <div
+                              style={{
+                                fontVariantNumeric: "tabular-nums",
+                                fontWeight: 600,
+                                color: r.check_out
+                                  ? r.is_early_logout
+                                    ? "#dc2626"
+                                    : "#d97706"
+                                  : "#9ca3af",
+                              }}
+                            >
+                              {formatTime(r.check_out)}
+                            </div>
+                            {r.check_out && r.is_early_logout && (
+                              <div
+                                style={{
+                                  fontSize: 10.5,
+                                  color: "#dc2626",
+                                  fontWeight: 600,
+                                }}
+                              >
+                                ⚠️ Early {formatMinutes(r.early_minutes)}
+                              </div>
+                            )}
+                          </td>
+                          <td
+                            style={{
+                              fontVariantNumeric: "tabular-nums",
+                              fontWeight: 600,
+                            }}
+                          >
+                            {formatHours(r.working_hours)}
+                          </td>
+                          <td>
+                            {r.status === "PRESENT" && (
+                              <span className="erp-badge erp-badge-green">● Present</span>
+                            )}
+                            {r.status === "WORKING" && (
+                              <span className="erp-badge erp-badge-blue">● Working</span>
+                            )}
+                            {r.status === "ABSENT" && (
+                              <span className="erp-badge erp-badge-gray">● Absent</span>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -1087,153 +1189,174 @@ const Attendance = () => {
 
             {/* Mobile + Tablet — Cards */}
             <div className="d-lg-none">
-              {data.records.map((r) => (
-                <div
-                  key={r.employee_id}
-                  className="att-mobile-card"
-                  onClick={() => setReportEmployee(r)}
-                  style={{
-                    opacity: r.status === "ABSENT" ? 0.7 : 1,
-                  }}
-                >
-                  <div className="att-mobile-head">
-                    <div
-                      className="erp-avatar"
-                      style={{
-                        flexShrink: 0,
-                        ...(r.status === "ABSENT"
-                          ? { background: "#9ca3af" }
-                          : {}),
-                      }}
-                    >
-                      {r.employee_name
-                        ?.split(" ")
-                        .map((n) => n[0])
-                        .slice(0, 2)
-                        .join("")}
-                    </div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
+              {filteredRecords.map((r) => {
+                const isAccidentalWfh =
+                  (r.work_mode || "").toUpperCase() === "ACCIDENTAL_WFH";
+
+                return (
+                  <div
+                    key={r.employee_id}
+                    className="att-mobile-card"
+                    onClick={() => setReportEmployee(r)}
+                    style={{
+                      opacity: r.status === "ABSENT" ? 0.7 : 1,
+                    }}
+                  >
+                    <div className="att-mobile-head">
                       <div
+                        className="erp-avatar"
                         style={{
-                          fontWeight: 700,
-                          fontSize: 14.5,
-                          marginBottom: 2,
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
+                          flexShrink: 0,
+                          ...(r.status === "ABSENT"
+                            ? { background: "#9ca3af" }
+                            : {}),
                         }}
                       >
-                        {r.employee_name}
+                        {r.employee_name
+                          ?.split(" ")
+                          .map((n) => n[0])
+                          .slice(0, 2)
+                          .join("")}
                       </div>
-                      <div
-                        style={{
-                          fontSize: 11.5,
-                          color: "#6b7280",
-                          display: "flex",
-                          gap: 6,
-                          alignItems: "center",
-                          flexWrap: "wrap",
-                        }}
-                      >
-                        <span>{r.employee_code}</span>
-                        {r.department_name && (
-                          <>
-                            <span style={{ color: "#cbd5e1" }}>•</span>
-                            <span>{r.department_name}</span>
-                          </>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div
+                          style={{
+                            fontWeight: 700,
+                            fontSize: 14.5,
+                            marginBottom: 2,
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {r.employee_name}
+                        </div>
+                        <div
+                          style={{
+                            fontSize: 11.5,
+                            color: "#6b7280",
+                            display: "flex",
+                            gap: 6,
+                            alignItems: "center",
+                            flexWrap: "wrap",
+                          }}
+                        >
+                          <span>{r.employee_code}</span>
+                          {r.department_name && (
+                            <>
+                              <span style={{ color: "#cbd5e1" }}>•</span>
+                              <span>{r.department_name}</span>
+                            </>
+                          )}
+                        </div>
+                        {isAccidentalWfh && (
+                          <div
+                            style={{
+                              marginTop: 5,
+                              display: "inline-block",
+                              padding: "2px 8px",
+                              borderRadius: 6,
+                              background: "#e0f2fe",
+                              color: "#0369a1",
+                              fontSize: 10.5,
+                              fontWeight: 700,
+                            }}
+                          >
+                            Accidental Work From Home
+                          </div>
+                        )}
+                      </div>
+                      <div style={{ flexShrink: 0 }}>
+                        {r.status === "PRESENT" && (
+                          <span className="erp-badge erp-badge-green">● Present</span>
+                        )}
+                        {r.status === "WORKING" && (
+                          <span className="erp-badge erp-badge-blue">● Working</span>
+                        )}
+                        {r.status === "ABSENT" && (
+                          <span className="erp-badge erp-badge-gray">● Absent</span>
                         )}
                       </div>
                     </div>
-                    <div style={{ flexShrink: 0 }}>
-                      {r.status === "PRESENT" && (
-                        <span className="erp-badge erp-badge-green">● Present</span>
-                      )}
-                      {r.status === "WORKING" && (
-                        <span className="erp-badge erp-badge-blue">● Working</span>
-                      )}
-                      {r.status === "ABSENT" && (
-                        <span className="erp-badge erp-badge-gray">● Absent</span>
-                      )}
-                    </div>
-                  </div>
 
-                  <div className="att-mobile-grid">
-                    <div>
-                      <div className="att-mobile-field-label">Check In</div>
-                      <div
-                        className="att-mobile-field-value"
-                        style={{
-                          color: r.check_in
-                            ? r.is_late
-                              ? "#dc2626"
-                              : "#059669"
-                            : "#9ca3af",
-                        }}
-                      >
-                        {formatTime(r.check_in)}
-                      </div>
-                      {r.check_in && r.is_late && (
+                    <div className="att-mobile-grid">
+                      <div>
+                        <div className="att-mobile-field-label">Check In</div>
                         <div
+                          className="att-mobile-field-value"
                           style={{
-                            fontSize: 10,
-                            color: "#dc2626",
-                            fontWeight: 600,
-                            marginTop: 1,
+                            color: r.check_in
+                              ? r.is_late
+                                ? "#dc2626"
+                                : "#059669"
+                              : "#9ca3af",
                           }}
                         >
-                          ⚠️ Late {formatMinutes(r.late_minutes)}
+                          {formatTime(r.check_in)}
                         </div>
-                      )}
-                    </div>
-                    <div>
-                      <div className="att-mobile-field-label">Check Out</div>
-                      <div
-                        className="att-mobile-field-value"
-                        style={{
-                          color: r.check_out
-                            ? r.is_early_logout
-                              ? "#dc2626"
-                              : "#d97706"
-                            : "#9ca3af",
-                        }}
-                      >
-                        {formatTime(r.check_out)}
+                        {r.check_in && r.is_late && (
+                          <div
+                            style={{
+                              fontSize: 10,
+                              color: "#dc2626",
+                              fontWeight: 600,
+                              marginTop: 1,
+                            }}
+                          >
+                            ⚠️ Late {formatMinutes(r.late_minutes)}
+                          </div>
+                        )}
                       </div>
-                      {r.check_out && r.is_early_logout && (
+                      <div>
+                        <div className="att-mobile-field-label">Check Out</div>
                         <div
+                          className="att-mobile-field-value"
                           style={{
-                            fontSize: 10,
-                            color: "#dc2626",
-                            fontWeight: 600,
-                            marginTop: 1,
+                            color: r.check_out
+                              ? r.is_early_logout
+                                ? "#dc2626"
+                                : "#d97706"
+                              : "#9ca3af",
                           }}
                         >
-                          ⚠️ Early {formatMinutes(r.early_minutes)}
+                          {formatTime(r.check_out)}
                         </div>
-                      )}
-                    </div>
-                    <div>
-                      <div className="att-mobile-field-label">
-                        Working Hours
+                        {r.check_out && r.is_early_logout && (
+                          <div
+                            style={{
+                              fontSize: 10,
+                              color: "#dc2626",
+                              fontWeight: 600,
+                              marginTop: 1,
+                            }}
+                          >
+                            ⚠️ Early {formatMinutes(r.early_minutes)}
+                          </div>
+                        )}
                       </div>
-                      <div
-                        className="att-mobile-field-value"
-                        style={{ color: "#4f46e5" }}
-                      >
-                        {formatHours(r.working_hours)}
+                      <div>
+                        <div className="att-mobile-field-label">
+                          Working Hours
+                        </div>
+                        <div
+                          className="att-mobile-field-value"
+                          style={{ color: "#4f46e5" }}
+                        >
+                          {formatHours(r.working_hours)}
+                        </div>
                       </div>
-                    </div>
-                    <div>
-                      <div className="att-mobile-field-label">
-                        Department
-                      </div>
-                      <div className="att-mobile-field-value">
-                        {r.department_name || "—"}
+                      <div>
+                        <div className="att-mobile-field-label">
+                          Department
+                        </div>
+                        <div className="att-mobile-field-value">
+                          {r.department_name || "—"}
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </>
         )}

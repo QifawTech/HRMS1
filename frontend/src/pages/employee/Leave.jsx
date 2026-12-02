@@ -2,7 +2,6 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import {
   Plus,
   CalendarDays,
-  X,
   CheckCircle2,
   Clock,
   XCircle,
@@ -10,6 +9,8 @@ import {
   MessageSquare,
   User as UserIcon,
   AlertTriangle,
+  Eye,
+  Trash2,
 } from "lucide-react";
 import Layout from "../../components/layout/Layout";
 import Modal from "../../components/common/Modal";
@@ -74,6 +75,7 @@ const EmployeeLeave = () => {
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState(null);
   const [cancelTarget, setCancelTarget] = useState(null);
+  const [viewTarget, setViewTarget] = useState(null);
   const [filterStatus, setFilterStatus] = useState("");
 
   const load = useCallback(async () => {
@@ -115,7 +117,6 @@ const EmployeeLeave = () => {
       return;
     }
 
-    // ✅ NEW: Past date validation
     const todayStr = new Date().toISOString().split("T")[0];
     const isPast = form.start_date < todayStr;
 
@@ -172,7 +173,6 @@ const EmployeeLeave = () => {
     return form.start_date === today;
   };
 
-  // ✅ NEW: Past date check for UI
   const isPastDateRequest = () => {
     const today = new Date().toISOString().split("T")[0];
     return form.start_date < today;
@@ -207,6 +207,95 @@ const EmployeeLeave = () => {
 
   return (
     <Layout>
+      <style>{`
+        .emp-leave-action-group {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+        }
+        .emp-leave-action-btn {
+          width: 32px;
+          height: 32px;
+          border-radius: 8px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          border: 1px solid #e2e8f0;
+          background: #ffffff;
+          cursor: pointer;
+          transition: all 0.15s ease;
+        }
+        .emp-leave-action-btn:hover:not(:disabled) {
+          transform: translateY(-1px);
+          box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+        }
+        .emp-leave-view-btn {
+          color: #4f46e5;
+          background: #eef2ff;
+          border-color: #c7d2fe;
+        }
+        .emp-leave-delete-btn {
+          color: #dc2626;
+          border-color: #fecaca;
+          background: #fef2f2;
+        }
+        .emp-leave-delete-btn:disabled {
+          opacity: 0.4;
+          cursor: not-allowed;
+          background: #f8fafc;
+          border-color: #e2e8f0;
+          color: #94a3b8;
+        }
+        .emp-detail-card {
+          background: #f8fafc;
+          border: 1px solid #e2e8f0;
+          border-radius: 12px;
+          padding: 14px 16px;
+        }
+        .emp-detail-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 12px;
+          margin-bottom: 14px;
+        }
+        .emp-detail-label {
+          font-size: 11px;
+          font-weight: 700;
+          text-transform: uppercase;
+          letter-spacing: 0.4px;
+          color: #64748b;
+          margin-bottom: 3px;
+        }
+        .emp-detail-value {
+          font-size: 13px;
+          font-weight: 600;
+          color: #0f172a;
+          word-break: break-word;
+        }
+
+        @media (max-width: 767px) {
+          .emp-leave-tabs {
+            display: grid !important;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 6px !important;
+          }
+          .emp-leave-tab-btn {
+            width: 100%;
+            justify-content: space-between !important;
+            padding: 6px 8px !important;
+            font-size: 11.5px !important;
+          }
+          .emp-leave-card {
+            padding: 12px !important;
+            margin-bottom: 10px !important;
+          }
+          .emp-detail-grid {
+            grid-template-columns: 1fr;
+            gap: 10px;
+          }
+        }
+      `}</style>
+
       <div style={{ fontFamily: FONT }}>
         <div className="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
           <div>
@@ -365,12 +454,12 @@ const EmployeeLeave = () => {
         {/* Status Tabs */}
         {leaves.length > 0 && (
           <div className="erp-card mb-3" style={{ padding: 6 }}>
-            <div className="d-flex gap-1 flex-wrap">
+            <div className="d-flex gap-1 flex-wrap emp-leave-tabs">
               {tabs.map((t) => (
                 <button
                   key={t.key}
                   onClick={() => setFilterStatus(t.key)}
-                  className="erp-btn"
+                  className="erp-btn emp-leave-tab-btn"
                   style={{
                     background:
                       filterStatus === t.key ? "var(--primary)" : "transparent",
@@ -408,7 +497,7 @@ const EmployeeLeave = () => {
           </div>
         )}
 
-        {/* Leave Requests Table */}
+        {/* Leave Requests */}
         {loading ? (
           <div
             className="erp-card text-center py-5"
@@ -441,156 +530,416 @@ const EmployeeLeave = () => {
             )}
           </div>
         ) : (
-          <div className="erp-card" style={{ padding: 0, overflow: "hidden" }}>
-            <div className="table-responsive">
-              <table className="erp-table">
-                <thead>
-                  <tr>
-                    <th>Type</th>
-                    <th>From</th>
-                    <th>To</th>
-                    <th>Days</th>
-                    <th>Reason</th>
-                    <th>Status / Reviewed By</th>
-                    <th style={{ width: 80 }}>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredLeaves.map((l) => (
-                    <tr key={l._id}>
-                      <td>
-                        <strong>{l.leave_type_name}</strong>
-                        {l.is_same_day && (
-                          <div
-                            style={{
-                              fontSize: 10,
-                              marginTop: 4,
-                              background: "#fef3c7",
-                              color: "#92400e",
-                              padding: "1px 6px",
-                              borderRadius: 4,
-                              display: "inline-block",
-                              fontWeight: 700,
-                            }}
-                          >
-                            SAME DAY
+          <>
+            {/* Desktop Table */}
+            <div
+              className="erp-card d-none d-md-block"
+              style={{ padding: 0, overflow: "hidden" }}
+            >
+              <div className="table-responsive">
+                <table className="erp-table">
+                  <thead>
+                    <tr>
+                      <th>Type</th>
+                      <th>From</th>
+                      <th>To</th>
+                      <th>Days</th>
+                      <th>Reason</th>
+                      <th>Status / Reviewed By</th>
+                      <th style={{ width: 96 }}>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredLeaves.map((l) => (
+                      <tr key={l._id}>
+                        <td>
+                          <strong>{l.leave_type_name}</strong>
+                          {l.is_same_day && (
+                            <div
+                              style={{
+                                fontSize: 10,
+                                marginTop: 4,
+                                background: "#fef3c7",
+                                color: "#92400e",
+                                padding: "1px 6px",
+                                borderRadius: 4,
+                                display: "inline-block",
+                                fontWeight: 700,
+                              }}
+                            >
+                              SAME DAY
+                            </div>
+                          )}
+                        </td>
+                        <td style={{ fontSize: 13 }}>
+                          {formatDate(l.start_date)}
+                        </td>
+                        <td style={{ fontSize: 13 }}>
+                          {formatDate(l.end_date)}
+                        </td>
+                        <td>
+                          <span className="erp-badge erp-badge-blue">
+                            {l.total_days}d
+                          </span>
+                        </td>
+                        <td
+                          style={{
+                            fontSize: 12.5,
+                            color: "#6b7280",
+                            maxWidth: 180,
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {l.reason || "—"}
+                        </td>
+                        <td>
+                          {statusBadge(l.status)}
+
+                          {l.status !== "Pending" &&
+                            l.status !== "Cancelled" && (
+                              <div style={{ marginTop: 6 }}>
+                                {l.reviewer_name && (
+                                  <div
+                                    style={{
+                                      fontSize: 11.5,
+                                      color: "#6b7280",
+                                      display: "flex",
+                                      alignItems: "center",
+                                      gap: 4,
+                                    }}
+                                  >
+                                    <UserIcon size={11} />
+                                    <span>
+                                      by <strong>{l.reviewer_name}</strong>
+                                    </span>
+                                  </div>
+                                )}
+                                {l.reviewed_at && (
+                                  <div
+                                    style={{
+                                      fontSize: 10.5,
+                                      color: "#9ca3af",
+                                      marginTop: 2,
+                                    }}
+                                  >
+                                    {formatDateTime(l.reviewed_at)}
+                                  </div>
+                                )}
+                                {l.manager_comment && (
+                                  <div
+                                    style={{
+                                      fontSize: 11,
+                                      color: "#6b7280",
+                                      marginTop: 4,
+                                      fontStyle: "italic",
+                                      background: "#f9fafb",
+                                      padding: "4px 8px",
+                                      borderRadius: 6,
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: 4,
+                                      maxWidth: 220,
+                                    }}
+                                  >
+                                    <MessageSquare size={10} />
+                                    <span
+                                      style={{
+                                        overflow: "hidden",
+                                        textOverflow: "ellipsis",
+                                        whiteSpace: "nowrap",
+                                      }}
+                                    >
+                                      {l.manager_comment}
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                          {l.status === "Cancelled" && (
+                            <div
+                              style={{
+                                fontSize: 10.5,
+                                color: "#9ca3af",
+                                marginTop: 4,
+                              }}
+                            >
+                              Cancelled by you
+                            </div>
+                          )}
+                        </td>
+                        <td>
+                          <div className="emp-leave-action-group">
+                            <button
+                              type="button"
+                              className="emp-leave-action-btn emp-leave-view-btn"
+                              onClick={() => setViewTarget(l)}
+                              title="View Leave Details"
+                            >
+                              <Eye size={14} />
+                            </button>
+
+                            <button
+                              type="button"
+                              className="emp-leave-action-btn emp-leave-delete-btn"
+                              disabled={l.status !== "Pending"}
+                              onClick={() => setCancelTarget(l)}
+                              title={
+                                l.status === "Pending"
+                                  ? "Cancel Leave"
+                                  : "Cannot cancel processed leave"
+                              }
+                            >
+                              <Trash2 size={14} />
+                            </button>
                           </div>
-                        )}
-                      </td>
-                      <td style={{ fontSize: 13 }}>
-                        {formatDate(l.start_date)}
-                      </td>
-                      <td style={{ fontSize: 13 }}>{formatDate(l.end_date)}</td>
-                      <td>
-                        <span className="erp-badge erp-badge-blue">
-                          {l.total_days}d
-                        </span>
-                      </td>
-                      <td
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Mobile Cards */}
+            <div className="d-md-none">
+              {filteredLeaves.map((l) => (
+                <div
+                  key={l._id}
+                  className="erp-card emp-leave-card"
+                  style={{ fontFamily: FONT }}
+                >
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "flex-start",
+                      gap: 8,
+                      marginBottom: 8,
+                    }}
+                  >
+                    <div>
+                      <div
                         style={{
-                          fontSize: 12.5,
-                          color: "#6b7280",
-                          maxWidth: 180,
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
+                          fontWeight: 700,
+                          fontSize: 14.5,
+                          color: "#0f172a",
                         }}
                       >
-                        {l.reason || "—"}
-                      </td>
-                      <td>
-                        {statusBadge(l.status)}
+                        {l.leave_type_name}
+                      </div>
+                      <div
+                        style={{
+                          fontSize: 12,
+                          color: "#6b7280",
+                          marginTop: 2,
+                        }}
+                      >
+                        {formatDate(l.start_date)} → {formatDate(l.end_date)}{" "}
+                        <span
+                          className="erp-badge erp-badge-blue"
+                          style={{ marginLeft: 4 }}
+                        >
+                          {l.total_days}d
+                        </span>
+                      </div>
+                    </div>
 
-                        {l.status !== "Pending" && l.status !== "Cancelled" && (
-                          <div style={{ marginTop: 6 }}>
-                            {l.reviewer_name && (
-                              <div
-                                style={{
-                                  fontSize: 11.5,
-                                  color: "#6b7280",
-                                  display: "flex",
-                                  alignItems: "center",
-                                  gap: 4,
-                                }}
-                              >
-                                <UserIcon size={11} />
-                                <span>
-                                  by <strong>{l.reviewer_name}</strong>
-                                </span>
-                              </div>
-                            )}
-                            {l.reviewed_at && (
-                              <div
-                                style={{
-                                  fontSize: 10.5,
-                                  color: "#9ca3af",
-                                  marginTop: 2,
-                                }}
-                              >
-                                {formatDateTime(l.reviewed_at)}
-                              </div>
-                            )}
-                            {l.manager_comment && (
-                              <div
-                                style={{
-                                  fontSize: 11,
-                                  color: "#6b7280",
-                                  marginTop: 4,
-                                  fontStyle: "italic",
-                                  background: "#f9fafb",
-                                  padding: "4px 8px",
-                                  borderRadius: 6,
-                                  display: "inline-flex",
-                                  alignItems: "center",
-                                  gap: 4,
-                                  maxWidth: 220,
-                                }}
-                              >
-                                <MessageSquare size={10} />
-                                <span
-                                  style={{
-                                    overflow: "hidden",
-                                    textOverflow: "ellipsis",
-                                    whiteSpace: "nowrap",
-                                  }}
-                                >
-                                  {l.manager_comment}
-                                </span>
-                              </div>
-                            )}
-                          </div>
-                        )}
+                    <div className="emp-leave-action-group">
+                      <button
+                        type="button"
+                        className="emp-leave-action-btn emp-leave-view-btn"
+                        onClick={() => setViewTarget(l)}
+                        title="View Details"
+                      >
+                        <Eye size={14} />
+                      </button>
 
-                        {l.status === "Cancelled" && (
-                          <div
-                            style={{
-                              fontSize: 10.5,
-                              color: "#9ca3af",
-                              marginTop: 4,
-                            }}
-                          >
-                            Cancelled by you
-                          </div>
-                        )}
-                      </td>
-                      <td>
-                        {l.status === "Pending" && (
-                          <button
-                            className="erp-icon-btn erp-icon-btn-danger"
-                            onClick={() => setCancelTarget(l)}
-                            title="Cancel"
-                          >
-                            <X size={14} />
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                      <button
+                        type="button"
+                        className="emp-leave-action-btn emp-leave-delete-btn"
+                        disabled={l.status !== "Pending"}
+                        onClick={() => setCancelTarget(l)}
+                        title={
+                          l.status === "Pending"
+                            ? "Cancel Leave"
+                            : "Cannot cancel processed leave"
+                        }
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      fontSize: 12.5,
+                      color: "#4b5563",
+                      marginBottom: 8,
+                      wordBreak: "break-word",
+                    }}
+                  >
+                    {l.reason || "—"}
+                  </div>
+
+                  <div className="d-flex align-items-center gap-2 flex-wrap">
+                    {statusBadge(l.status)}
+                    {l.is_same_day && (
+                      <span
+                        style={{
+                          fontSize: 10,
+                          background: "#fef3c7",
+                          color: "#92400e",
+                          padding: "2px 6px",
+                          borderRadius: 4,
+                          fontWeight: 700,
+                        }}
+                      >
+                        SAME DAY
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
             </div>
-          </div>
+          </>
         )}
+
+        {/* Professional Leave Request Details Modal */}
+        <Modal
+          open={!!viewTarget}
+          onClose={() => setViewTarget(null)}
+          title="Leave Request Details"
+          footer={
+            <button
+              className="erp-btn erp-btn-outline"
+              onClick={() => setViewTarget(null)}
+              style={{ fontFamily: FONT }}
+            >
+              Close
+            </button>
+          }
+        >
+          {viewTarget && (
+            <div style={{ fontFamily: FONT }}>
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: 8,
+                  paddingBottom: 12,
+                  marginBottom: 14,
+                  borderBottom: "1px solid #e2e8f0",
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: 16, fontWeight: 700, color: "#0f172a" }}>
+                    {viewTarget.leave_type_name}
+                  </div>
+                  <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>
+                    {formatDate(viewTarget.start_date)} → {formatDate(viewTarget.end_date)} ({viewTarget.total_days} day(s))
+                  </div>
+                </div>
+                <div className="d-flex align-items-center gap-2 flex-wrap">
+                  {statusBadge(viewTarget.status)}
+                  {viewTarget.is_same_day && (
+                    <span
+                      style={{
+                        fontSize: 10,
+                        background: "#fef3c7",
+                        color: "#92400e",
+                        padding: "2px 7px",
+                        borderRadius: 5,
+                        fontWeight: 700,
+                      }}
+                    >
+                      SAME DAY
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="emp-detail-grid">
+                <div className="emp-detail-card">
+                  <div className="emp-detail-label">Start Date</div>
+                  <div className="emp-detail-value">{formatDate(viewTarget.start_date)}</div>
+                </div>
+                <div className="emp-detail-card">
+                  <div className="emp-detail-label">End Date</div>
+                  <div className="emp-detail-value">{formatDate(viewTarget.end_date)}</div>
+                </div>
+                <div className="emp-detail-card">
+                  <div className="emp-detail-label">Duration</div>
+                  <div className="emp-detail-value">{viewTarget.total_days} day(s)</div>
+                </div>
+                <div className="emp-detail-card">
+                  <div className="emp-detail-label">Status</div>
+                  <div className="emp-detail-value">{viewTarget.status}</div>
+                </div>
+              </div>
+
+              <div className="emp-detail-card mb-3">
+                <div className="emp-detail-label">Reason</div>
+                <div className="emp-detail-value" style={{ fontWeight: 500, lineHeight: 1.5 }}>
+                  {viewTarget.reason || "—"}
+                </div>
+              </div>
+
+              {(viewTarget.reviewer_name || viewTarget.reviewed_at || viewTarget.manager_comment) && (
+                <div
+                  style={{
+                    background: "#eef2ff",
+                    border: "1px solid #c7d2fe",
+                    borderRadius: 12,
+                    padding: "14px 16px",
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      textTransform: "uppercase",
+                      letterSpacing: 0.4,
+                      color: "#3730a3",
+                      marginBottom: 8,
+                    }}
+                  >
+                    Review Details
+                  </div>
+                  {viewTarget.reviewer_name && (
+                    <div style={{ fontSize: 13, color: "#0f172a", marginBottom: 4 }}>
+                      <strong>Reviewed By:</strong> {viewTarget.reviewer_name}
+                    </div>
+                  )}
+                  {viewTarget.reviewed_at && (
+                    <div style={{ fontSize: 12.5, color: "#475569", marginBottom: 6 }}>
+                      <strong>Reviewed At:</strong> {formatDateTime(viewTarget.reviewed_at)}
+                    </div>
+                  )}
+                  {viewTarget.manager_comment && (
+                    <div
+                      style={{
+                        fontSize: 12.5,
+                        color: "#1e293b",
+                        background: "#ffffff",
+                        border: "1px solid #dbeafe",
+                        borderRadius: 8,
+                        padding: "8px 12px",
+                        fontStyle: "italic",
+                      }}
+                    >
+                      "{viewTarget.manager_comment}"
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </Modal>
 
         {/* Apply Modal */}
         <Modal
@@ -646,7 +995,6 @@ const EmployeeLeave = () => {
                 onChange={(e) =>
                   setForm({ ...form, start_date: e.target.value })
                 }
-                // ✅ REMOVED min attribute
                 style={{ fontFamily: FONT }}
               />
             </div>
@@ -659,7 +1007,6 @@ const EmployeeLeave = () => {
                 onChange={(e) =>
                   setForm({ ...form, end_date: e.target.value })
                 }
-                // ✅ REMOVED min attribute
                 style={{ fontFamily: FONT }}
               />
             </div>
@@ -695,7 +1042,6 @@ const EmployeeLeave = () => {
             </div>
           </div>
 
-          {/* ✅ Past Date Warning */}
           {isPastDateRequest() && (
             <div
               style={{
@@ -719,7 +1065,6 @@ const EmployeeLeave = () => {
             </div>
           )}
 
-          {/* Same Day Warning */}
           {isSameDayRequest() && (
             <div
               style={{

@@ -41,6 +41,68 @@ const statusStyle = {
   "In Progress": { bg: "#dbeafe", color: "#1e40af", label: "In Progress", Icon: Loader2 },
   Completed: { bg: "#ecfdf5", color: "#065f46", label: "Completed", Icon: CheckCircle2 },
   Cancelled: { bg: "#f3f4f6", color: "#6b7280", label: "Cancelled", Icon: Pause },
+  Transferred: { bg: "#ffedd5", color: "#9a3412", label: "Transferred", Icon: ArrowRightLeft },
+};
+
+const getTransferDetails = (task, employeesList = []) => {
+  if (!task) return null;
+
+  const history = Array.isArray(task.workflow_history) ? task.workflow_history : [];
+  const transferEntry = [...history]
+    .reverse()
+    .find(
+      (h) =>
+        String(h?.action || "").toLowerCase().includes("transfer") ||
+        Boolean(h?.transferred_to_name) ||
+        Boolean(h?.to_name)
+    );
+
+  const matchedEmp = employeesList.find(
+    (e) =>
+      String(e._id) ===
+      String(
+        task.transferred_to ||
+          task.transferred_to_id ||
+          transferEntry?.transferred_to ||
+          transferEntry?.to_id ||
+          ""
+      )
+  );
+
+  const empName =
+    task.transferred_to_name ||
+    task.transfer_to_name ||
+    transferEntry?.transferred_to_name ||
+    transferEntry?.to_name ||
+    (matchedEmp
+      ? `${matchedEmp.first_name || ""} ${matchedEmp.last_name || ""}`.trim()
+      : "") ||
+    (task.assigned_to_name && task.assigned_to_name !== task.assigned_by_name
+      ? task.assigned_to_name
+      : "");
+
+  const transferredAt =
+    task.transferred_at ||
+    task.transfer_at ||
+    transferEntry?.at ||
+    transferEntry?.transferred_at ||
+    transferEntry?.timestamp ||
+    "";
+
+  const isTransferred =
+    Boolean(task._locallyTransferred) ||
+    task.status === "Transferred" ||
+    Boolean(task.transferred_to) ||
+    Boolean(task.transferred_to_id) ||
+    Boolean(task.transferred_to_name) ||
+    Boolean(transferEntry);
+
+  if (!isTransferred) return null;
+
+  return {
+    toName: empName || "another employee",
+    at: transferredAt ? formatDateTime(transferredAt) : formatDateTime(new Date().toISOString()),
+  };
 };
 
 const EmployeeTasks = () => {
@@ -69,7 +131,30 @@ const EmployeeTasks = () => {
         api.getMyTasks(tab, search),
         api.getMyTaskStats(),
       ]);
-      setItems(Array.isArray(tRes.data) ? tRes.data : []);
+      const serverItems = Array.isArray(tRes.data) ? tRes.data : [];
+      setItems((prevItems) => {
+        const localTransferred = prevItems.filter(
+          (oldTask) =>
+            oldTask._locallyTransferred &&
+            !serverItems.some((srv) => String(srv._id) === String(oldTask._id))
+        );
+        const merged = serverItems.map((srv) => {
+          const prevMatch = prevItems.find(
+            (p) => String(p._id) === String(srv._id) && p._locallyTransferred
+          );
+          if (prevMatch) {
+            return {
+              ...srv,
+              transferred_to_name:
+                srv.transferred_to_name || prevMatch.transferred_to_name,
+              transferred_at: srv.transferred_at || prevMatch.transferred_at,
+              _locallyTransferred: true,
+            };
+          }
+          return srv;
+        });
+        return [...merged, ...localTransferred];
+      });
       setStats(sRes.data || {});
     } catch (e) {
       console.error(e);
@@ -148,10 +233,31 @@ const EmployeeTasks = () => {
     setTransferring(true);
     try {
       await api.transferTask(transferModal._id, transferTo, transferNote);
+      const targetEmp = employees.find((e) => String(e._id) === String(transferTo));
+      const targetEmpName = targetEmp
+        ? `${targetEmp.first_name || ""} ${targetEmp.last_name || ""}`.trim()
+        : "another employee";
+      const nowIso = new Date().toISOString();
+
       setToast({ message: "Task transferred successfully!", type: "success" });
       setTransferModal(null);
       setTransferTo("");
       setTransferNote("");
+
+      setItems((prev) =>
+        prev.map((t) =>
+          String(t._id) === String(transferModal._id)
+            ? {
+                ...t,
+                _locallyTransferred: true,
+                transferred_to: transferTo,
+                transferred_to_name: targetEmpName,
+                transferred_at: nowIso,
+              }
+            : t
+        )
+      );
+
       load();
     } catch (err) {
       setToast({
@@ -294,6 +400,7 @@ const EmployeeTasks = () => {
             const p = priorityStyle[task.priority] || priorityStyle.NORMAL;
             const s = statusStyle[task.status] || statusStyle.Pending;
             const StatusIcon = s.Icon;
+            const transferInfo = getTransferDetails(task, employees);
 
             const dueWarning = task.due_warning;
             const dueColor =
@@ -333,6 +440,18 @@ const EmployeeTasks = () => {
                       <StatusIcon size={11} />
                       {s.label}
                     </span>
+                    {transferInfo && (
+                      <span
+                        className="erp-task-badge"
+                        style={{
+                          background: "#ffedd5",
+                          color: "#9a3412",
+                        }}
+                      >
+                        <ArrowRightLeft size={10} />
+                        Transferred to {transferInfo.toName}
+                      </span>
+                    )}
                     {task.due_warning && task.status !== "Completed" && (
                       <span
                         className="erp-task-badge"
@@ -351,6 +470,33 @@ const EmployeeTasks = () => {
                     <User size={13} />
                     Assigned by <strong style={{ color: "#111827" }}>{task.assigned_by_name}</strong>
                   </div>
+
+                  {transferInfo && (
+                    <div
+                      className="erp-task-meta"
+                      style={{
+                        color: "#9a3412",
+                        background: "#fff7ed",
+                        padding: "6px 10px",
+                        borderRadius: 8,
+                        marginTop: 6,
+                        marginBottom: 6,
+                        fontSize: 12,
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "flex-start",
+                        gap: 2,
+                      }}
+                    >
+                      <div>
+                        <ArrowRightLeft size={12} style={{ display: "inline", marginRight: 5 }} />
+                        Transferred to <strong>{transferInfo.toName}</strong>
+                      </div>
+                      <div style={{ fontSize: 11, color: "#c2410c" }}>
+                        {transferInfo.at}
+                      </div>
+                    </div>
+                  )}
 
                   <div className="erp-task-meta" style={{ color: dueColor }}>
                     <Calendar size={13} />

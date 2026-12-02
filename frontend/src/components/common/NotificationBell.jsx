@@ -10,6 +10,9 @@ import {
   Megaphone,
   MessageSquare,
   Clock,
+  Home,
+  RefreshCw,
+  FilePlus2,
 } from "lucide-react";
 import * as api from "../../api/notificationApi";
 import { useAuth } from "../../hooks/useAuth";
@@ -35,7 +38,7 @@ const typeConfig = {
     Icon: Calendar,
     color: "#0891b2",
     bg: "#ecfeff",
-    label: "Leave Applied",
+    label: "Leave Request",
   },
   LEAVE_APPROVED: {
     Icon: CheckCircle2,
@@ -48,6 +51,66 @@ const typeConfig = {
     color: "#dc2626",
     bg: "#fef2f2",
     label: "Leave Rejected",
+  },
+  WFH_APPLIED: {
+    Icon: Home,
+    color: "#0284c7",
+    bg: "#e0f2fe",
+    label: "WFH Request",
+  },
+  WFH_APPROVED: {
+    Icon: CheckCircle2,
+    color: "#059669",
+    bg: "#ecfdf5",
+    label: "WFH Approved",
+  },
+  WFH_REJECTED: {
+    Icon: XCircle,
+    color: "#dc2626",
+    bg: "#fef2f2",
+    label: "WFH Rejected",
+  },
+  SHIFT_APPLIED: {
+    Icon: RefreshCw,
+    color: "#4f46e5",
+    bg: "#eef2ff",
+    label: "Shift Change",
+  },
+  SHIFT_APPROVED: {
+    Icon: CheckCircle2,
+    color: "#059669",
+    bg: "#ecfdf5",
+    label: "Shift Approved",
+  },
+  SHIFT_REJECTED: {
+    Icon: XCircle,
+    color: "#dc2626",
+    bg: "#fef2f2",
+    label: "Shift Rejected",
+  },
+  OTHER_REQUEST: {
+    Icon: FilePlus2,
+    color: "#334155",
+    bg: "#f1f5f9",
+    label: "Other Request",
+  },
+  REQUEST_APPLIED: {
+    Icon: FilePlus2,
+    color: "#4f46e5",
+    bg: "#eef2ff",
+    label: "New Request",
+  },
+  REQUEST_APPROVED: {
+    Icon: CheckCircle2,
+    color: "#059669",
+    bg: "#ecfdf5",
+    label: "Request Approved",
+  },
+  REQUEST_REJECTED: {
+    Icon: XCircle,
+    color: "#dc2626",
+    bg: "#fef2f2",
+    label: "Request Rejected",
   },
   ANNOUNCEMENT: {
     Icon: Megaphone,
@@ -69,7 +132,44 @@ const typeConfig = {
   },
 };
 
-const getConfig = (type) => typeConfig[type] || typeConfig.INFO;
+const getConfig = (type) => {
+  if (!type) return typeConfig.INFO;
+  const upper = String(type).toUpperCase();
+  if (typeConfig[upper]) return typeConfig[upper];
+  if (upper.includes("WFH")) {
+    if (upper.includes("APPROV")) return typeConfig.WFH_APPROVED;
+    if (upper.includes("REJECT")) return typeConfig.WFH_REJECTED;
+    return typeConfig.WFH_APPLIED;
+  }
+  if (upper.includes("SHIFT")) {
+    if (upper.includes("APPROV")) return typeConfig.SHIFT_APPROVED;
+    if (upper.includes("REJECT")) return typeConfig.SHIFT_REJECTED;
+    return typeConfig.SHIFT_APPLIED;
+  }
+  if (upper.includes("LEAVE")) {
+    if (upper.includes("APPROV")) return typeConfig.LEAVE_APPROVED;
+    if (upper.includes("REJECT")) return typeConfig.LEAVE_REJECTED;
+    return typeConfig.LEAVE_APPLIED;
+  }
+  if (upper.includes("OTHER") || upper.includes("REQUEST")) {
+    if (upper.includes("APPROV")) return typeConfig.REQUEST_APPROVED;
+    if (upper.includes("REJECT")) return typeConfig.REQUEST_REJECTED;
+    return typeConfig.OTHER_REQUEST;
+  }
+  return typeConfig.INFO;
+};
+
+const isRequestNotificationType = (type) => {
+  if (!type) return false;
+  const upper = String(type).toUpperCase();
+  return (
+    upper.startsWith("LEAVE") ||
+    upper.startsWith("WFH") ||
+    upper.startsWith("SHIFT") ||
+    upper.includes("REQUEST") ||
+    upper.includes("OTHER")
+  );
+};
 
 const NotificationBell = () => {
   const [open, setOpen] = useState(false);
@@ -156,8 +256,8 @@ const NotificationBell = () => {
       return;
     }
 
-    if (item.type?.startsWith("LEAVE")) {
-      navigate(role === "MANAGER" ? "/manager/leaves" : "/employee/leaves");
+    if (isRequestNotificationType(item.type)) {
+      navigate(role === "MANAGER" ? "/manager/requests" : "/employee/requests");
       return;
     }
 
@@ -235,7 +335,14 @@ const NotificationBell = () => {
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span style={{ fontWeight: 700, fontSize: 14 }}>
+              <span
+                style={{
+                  fontWeight: 700,
+                  fontSize: 14.5,
+                  color: "#0f172a",
+                  letterSpacing: "-0.01em",
+                }}
+              >
                 Notifications
               </span>
               {count > 0 && (

@@ -64,3 +64,51 @@ def delete_shift(shift_id):
         return jsonify({"error": str(e)}), 422
     except Exception as e:
         return jsonify({"error": f"Failed: {str(e)}"}), 500
+
+
+# ============================================
+# SHIFT CHANGE REQUEST ROUTES
+# ============================================
+
+@shift_bp.route("/change-requests", methods=["POST"])
+@token_required
+def create_shift_change_request():
+    data = request.get_json() or {}
+    user = getattr(request, "user", {}) or {}
+    try:
+        created = svc.create_shift_change_request(user, data)
+        return jsonify(created), 201
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 422
+    except Exception as e:
+        return jsonify({"error": f"Failed: {str(e)}"}), 500
+
+
+@shift_bp.route("/change-requests/my", methods=["GET"])
+@token_required
+def get_my_shift_change_requests():
+    user = getattr(request, "user", {}) or {}
+    return jsonify(svc.get_my_shift_change_requests(user)), 200
+
+
+@shift_bp.route("/change-requests", methods=["GET"])
+@token_required
+@role_required("MANAGER")
+def list_shift_change_requests():
+    status = request.args.get("status")
+    return jsonify(svc.list_shift_change_requests(status=status)), 200
+
+
+@shift_bp.route("/change-requests/<req_id>/review", methods=["PUT"])
+@token_required
+@role_required("MANAGER")
+def review_shift_change_request(req_id):
+    data = request.get_json() or {}
+    reviewer = getattr(request, "user", {}) or {}
+    try:
+        updated = svc.review_shift_change_request(req_id, data, reviewer=reviewer)
+        return jsonify(updated), 200
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 422
+    except Exception as e:
+        return jsonify({"error": f"Failed: {str(e)}"}), 500

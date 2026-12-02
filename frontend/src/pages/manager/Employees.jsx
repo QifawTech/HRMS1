@@ -1,5 +1,5 @@
 import { getFullFileUrl } from '../../utils/apiUrl';
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   UserPlus,
   Search,
@@ -19,6 +19,10 @@ import {
   CheckCircle2,
   GraduationCap,
   XCircle,
+  ChevronLeft,
+  ChevronRight,
+  Power,
+  PowerOff,
 } from "lucide-react";
 import Layout from "../../components/layout/Layout";
 import Modal from "../../components/common/Modal";
@@ -44,6 +48,364 @@ const formatTime12 = (t) => {
   const ampm = h >= 12 ? "PM" : "AM";
   const h12 = h % 12 || 12;
   return `${String(h12).padStart(2, "0")}:${String(m).padStart(2, "0")} ${ampm}`;
+};
+
+const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+const WEEK_DAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+
+const CURRENT_YEAR = new Date().getFullYear();
+const DOB_YEARS = Array.from({ length: 80 }, (_, idx) => CURRENT_YEAR - idx);
+
+const formatDobDisplay = (isoDate) => {
+  if (!isoDate) return "";
+  const parts = String(isoDate).split("-");
+  if (parts.length !== 3) return isoDate;
+  const [y, m, d] = parts;
+  const mIdx = parseInt(m, 10) - 1;
+  if (mIdx < 0 || mIdx > 11) return isoDate;
+  return `${d.padStart(2, "0")} ${MONTH_NAMES[mIdx].slice(0, 3)} ${y}`;
+};
+
+const DobCalendarInput = ({ value, onChange }) => {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef(null);
+
+  const parsed = (() => {
+    if (value && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      const [y, m, d] = value.split("-").map(Number);
+      return { year: y, month: m - 1, day: d };
+    }
+    return { year: 1998, month: 0, day: null };
+  })();
+
+  const [viewYear, setViewYear] = useState(parsed.year);
+  const [viewMonth, setViewMonth] = useState(parsed.month);
+
+  useEffect(() => {
+    if (value && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      const [y, m] = value.split("-").map(Number);
+      setViewYear(y);
+      setViewMonth(m - 1);
+    }
+  }, [value]);
+
+  useEffect(() => {
+    const handleOutside = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    if (open) {
+      document.addEventListener("mousedown", handleOutside);
+    }
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [open]);
+
+  const firstDayOfMonth = new Date(viewYear, viewMonth, 1).getDay();
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+
+  const cells = [];
+  for (let i = 0; i < firstDayOfMonth; i++) {
+    cells.push(null);
+  }
+  for (let d = 1; d <= daysInMonth; d++) {
+    cells.push(d);
+  }
+
+  const selectDay = (dayNum) => {
+    const mm = String(viewMonth + 1).padStart(2, "0");
+    const dd = String(dayNum).padStart(2, "0");
+    onChange(`${viewYear}-${mm}-${dd}`);
+    setOpen(false);
+  };
+
+  const prevMonth = () => {
+    if (viewMonth === 0) {
+      setViewMonth(11);
+      setViewYear((y) => y - 1);
+    } else {
+      setViewMonth((m) => m - 1);
+    }
+  };
+
+  const nextMonth = () => {
+    if (viewMonth === 11) {
+      setViewMonth(0);
+      setViewYear((y) => y + 1);
+    } else {
+      setViewMonth((m) => m + 1);
+    }
+  };
+
+  return (
+    <div ref={containerRef} style={{ position: "relative", fontFamily: FONT }}>
+      <div
+        onClick={() => setOpen((o) => !o)}
+        className="erp-input"
+        style={{
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 8,
+          cursor: "pointer",
+          background: "#ffffff",
+          userSelect: "none",
+          minHeight: 38,
+        }}
+      >
+        <span
+          style={{
+            fontSize: 13,
+            color: value ? "#0f172a" : "#94a3b8",
+            fontWeight: value ? 600 : 400,
+          }}
+        >
+          {value ? formatDobDisplay(value) : "Select Date of Birth"}
+        </span>
+        <Calendar size={15} color="#64748b" style={{ flexShrink: 0 }} />
+      </div>
+
+      {open && (
+        <div
+          style={{
+            position: "absolute",
+            top: "calc(100% + 6px)",
+            left: 0,
+            width: 276,
+            background: "#ffffff",
+            border: "1px solid #e2e8f0",
+            borderRadius: 12,
+            boxShadow: "0 10px 25px -5px rgba(15, 23, 42, 0.14)",
+            padding: 12,
+            zIndex: 1080,
+          }}
+        >
+          {/* Month & Year Controls */}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 6,
+              marginBottom: 10,
+            }}
+          >
+            <button
+              type="button"
+              onClick={prevMonth}
+              style={{
+                width: 28,
+                height: 28,
+                borderRadius: 7,
+                border: "1px solid #e2e8f0",
+                background: "#f8fafc",
+                color: "#334155",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                cursor: "pointer",
+              }}
+            >
+              <ChevronLeft size={14} />
+            </button>
+
+            <div style={{ display: "flex", gap: 4, flex: 1 }}>
+              <select
+                value={viewMonth}
+                onChange={(e) => setViewMonth(Number(e.target.value))}
+                style={{
+                  flex: 1,
+                  padding: "4px 6px",
+                  borderRadius: 7,
+                  border: "1px solid #e2e8f0",
+                  fontSize: 12,
+                  fontWeight: 600,
+                  color: "#0f172a",
+                  background: "#ffffff",
+                  fontFamily: FONT,
+                }}
+              >
+                {MONTH_NAMES.map((mName, idx) => (
+                  <option key={mName} value={idx}>
+                    {mName.slice(0, 3)}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={viewYear}
+                onChange={(e) => setViewYear(Number(e.target.value))}
+                style={{
+                  padding: "4px 6px",
+                  borderRadius: 7,
+                  border: "1px solid #e2e8f0",
+                  fontSize: 12,
+                  fontWeight: 600,
+                  color: "#0f172a",
+                  background: "#ffffff",
+                  fontFamily: FONT,
+                }}
+              >
+                {DOB_YEARS.map((yr) => (
+                  <option key={yr} value={yr}>
+                    {yr}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onClick={nextMonth}
+              style={{
+                width: 28,
+                height: 28,
+                borderRadius: 7,
+                border: "1px solid #e2e8f0",
+                background: "#f8fafc",
+                color: "#334155",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                cursor: "pointer",
+              }}
+            >
+              <ChevronRight size={14} />
+            </button>
+          </div>
+
+          {/* Weekday Headers */}
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(7, 1fr)",
+              gap: 2,
+              textAlign: "center",
+              marginBottom: 4,
+            }}
+          >
+            {WEEK_DAYS.map((wd) => (
+              <div
+                key={wd}
+                style={{
+                  fontSize: 10.5,
+                  fontWeight: 700,
+                  color: "#94a3b8",
+                  padding: "2px 0",
+                }}
+              >
+                {wd}
+              </div>
+            ))}
+          </div>
+
+          {/* Days Grid */}
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(7, 1fr)",
+              gap: 2,
+              textAlign: "center",
+            }}
+          >
+            {cells.map((dayNum, idx) => {
+              if (!dayNum) {
+                return <div key={`empty-${idx}`} style={{ height: 30 }} />;
+              }
+              const isSelected =
+                parsed.day === dayNum &&
+                parsed.month === viewMonth &&
+                parsed.year === viewYear;
+
+              return (
+                <button
+                  key={dayNum}
+                  type="button"
+                  onClick={() => selectDay(dayNum)}
+                  style={{
+                    height: 30,
+                    borderRadius: 7,
+                    border: "none",
+                    background: isSelected ? "#4f46e5" : "transparent",
+                    color: isSelected ? "#ffffff" : "#0f172a",
+                    fontSize: 12,
+                    fontWeight: isSelected ? 700 : 500,
+                    cursor: "pointer",
+                    fontFamily: FONT,
+                  }}
+                >
+                  {dayNum}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Bottom Bar */}
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              marginTop: 8,
+              paddingTop: 8,
+              borderTop: "1px solid #f1f5f9",
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                onChange("");
+                setOpen(false);
+              }}
+              style={{
+                border: "none",
+                background: "transparent",
+                color: "#64748b",
+                fontSize: 11.5,
+                fontWeight: 600,
+                cursor: "pointer",
+                padding: "2px 6px",
+                fontFamily: FONT,
+              }}
+            >
+              Clear
+            </button>
+            <button
+              type="button"
+              onClick={() => setOpen(false)}
+              style={{
+                border: "none",
+                background: "#eef2ff",
+                color: "#4f46e5",
+                fontSize: 11.5,
+                fontWeight: 700,
+                cursor: "pointer",
+                padding: "3px 10px",
+                borderRadius: 6,
+                fontFamily: FONT,
+              }}
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
 };
 
 const MiniBox = ({ label, value, highlight }) => (
@@ -98,6 +460,8 @@ const emptyForm = {
   end_date: "",
   total_salary: "",
   employment_type: "PERMANENT",
+  work_mode: "OFFICE",
+  intern_category: "",
   intern_end_date: "",
   
   // ? NEW FIELDS
@@ -129,6 +493,7 @@ const Employees = () => {
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState(null);
+  const [togglingId, setTogglingId] = useState(null);
 
   // ? NEW: Deduction Toggles
   const [deductionToggles, setDeductionToggles] = useState({
@@ -278,12 +643,14 @@ const Employees = () => {
       end_date: item.end_date ? item.end_date.split("T")[0] : "",
       total_salary: total || "",
       employment_type: item.employment_type || "PERMANENT",
+      work_mode: item.work_mode || "OFFICE",
+      intern_category: item.intern_category || "",
       intern_end_date: item.intern_end_date
         ? item.intern_end_date.split("T")[0]
         : "",
         
       // Load NEW fields in Edit
-      dob: item.dob || "",
+      dob: item.dob ? String(item.dob).split("T")[0] : "",
       gender: item.gender || "",
       blood_group: item.blood_group || "",
       bank_account_no: item.bank_account_no || "",
@@ -370,6 +737,11 @@ const Employees = () => {
     try {
       const finalForm = {
         ...form,
+        work_mode: form.work_mode || "OFFICE",
+        intern_category:
+          form.employment_type === "INTERN"
+            ? form.intern_category || "STANDARD"
+            : null,
         pf_applicable: deductionToggles.pf,
         esi_applicable: deductionToggles.esi,
         pt_applicable: deductionToggles.pt,
@@ -446,6 +818,45 @@ const Employees = () => {
       });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleToggleActiveStatus = async (emp) => {
+    const nextStatus = emp.status === "ACTIVE" ? "INACTIVE" : "ACTIVE";
+    const actionLabel = nextStatus === "INACTIVE" ? "deactivate" : "activate";
+    if (
+      !window.confirm(
+        `Are you sure you want to ${actionLabel} ${emp.first_name} ${emp.last_name}?`
+      )
+    ) {
+      return;
+    }
+
+    setTogglingId(emp._id);
+    try {
+      if (nextStatus === "INACTIVE" && typeof api.deactivateEmployee === "function") {
+        await api.deactivateEmployee(emp._id);
+      } else if (nextStatus === "ACTIVE" && typeof api.reactivateEmployee === "function") {
+        await api.reactivateEmployee(emp._id);
+      } else {
+        await api.updateEmployee(emp._id, { status: nextStatus });
+      }
+      setToast({
+        message:
+          nextStatus === "INACTIVE"
+            ? `${emp.first_name} deactivated. Login is now disabled.`
+            : `${emp.first_name} activated. Login is now enabled.`,
+        type: "success",
+      });
+      load();
+    } catch (err) {
+      setToast({
+        message:
+          err.response?.data?.error || `Failed to ${actionLabel} employee`,
+        type: "error",
+      });
+    } finally {
+      setTogglingId(null);
     }
   };
 
@@ -700,7 +1111,7 @@ const Employees = () => {
                       <th>Shift</th>
                       <th>Contact</th>
                       <th>Status</th>
-                      <th style={{ width: 130 }}>Actions</th>
+                      <th style={{ width: 160 }}>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -709,6 +1120,7 @@ const Employees = () => {
                       const isTerminated = emp.status === "TERMINATED";
                       const isInactive = emp.status === "INACTIVE";
                       const isFinal = isResigned || isTerminated || isInactive;
+                      const isBusy = togglingId === emp._id;
 
                       return (
                         <tr
@@ -842,7 +1254,7 @@ const Employees = () => {
                                 )}
                               </div>
                             ) : (
-                              <span style={{ color: "#9ca3af", fontSize: 12 }}>
+                              <span style={{ color: "#94a3b8", fontSize: 12 }}>
                                 Default
                               </span>
                             )}
@@ -865,7 +1277,7 @@ const Employees = () => {
                                 {emp.phone}
                               </span>
                             ) : (
-                              <span style={{ color: "#9ca3af" }}>•</span>
+                              <span style={{ color: "#94a3b8" }}>•</span>
                             )}
                           </td>
 
@@ -933,6 +1345,36 @@ const Employees = () => {
                                 </button>
                               )}
 
+                              {emp.status === "ACTIVE" && (
+                                <button
+                                  className="erp-icon-btn"
+                                  onClick={() => handleToggleActiveStatus(emp)}
+                                  disabled={isBusy}
+                                  title="Deactivate Employee (Block Login)"
+                                  style={{
+                                    color: "#b45309",
+                                    background: "#fef3c7",
+                                  }}
+                                >
+                                  <PowerOff size={14} />
+                                </button>
+                              )}
+
+                              {isInactive && (
+                                <button
+                                  className="erp-icon-btn"
+                                  onClick={() => handleToggleActiveStatus(emp)}
+                                  disabled={isBusy}
+                                  title="Activate Employee (Allow Login)"
+                                  style={{
+                                    color: "#059669",
+                                    background: "#d1fae5",
+                                  }}
+                                >
+                                  <Power size={14} />
+                                </button>
+                              )}
+
                               {/* Permanent Delete Button */}
                               <button
                                 className="erp-icon-btn"
@@ -960,7 +1402,7 @@ const Employees = () => {
                                 </button>
                               )}
 
-                              {(isInactive || isTerminated) && (
+                              {isTerminated && (
                                 <button
                                   className="erp-icon-btn"
                                   onClick={() => handleReactivate(emp)}
@@ -987,6 +1429,7 @@ const Employees = () => {
                 const isTerminated = emp.status === "TERMINATED";
                 const isInactive = emp.status === "INACTIVE";
                 const isFinal = isResigned || isTerminated || isInactive;
+                const isBusy = togglingId === emp._id;
 
                 return (
                   <div
@@ -1266,6 +1709,44 @@ const Employees = () => {
                         </button>
                       )}
 
+                      {emp.status === "ACTIVE" && (
+                        <button
+                          className="erp-btn flex-fill"
+                          onClick={() => handleToggleActiveStatus(emp)}
+                          disabled={isBusy}
+                          style={{
+                            fontFamily: FONT,
+                            fontSize: 13,
+                            padding: "8px",
+                            justifyContent: "center",
+                            background: "#fef3c7",
+                            color: "#b45309",
+                            border: "1px solid #fde68a",
+                          }}
+                        >
+                          <PowerOff size={14} /> Deactivate
+                        </button>
+                      )}
+
+                      {isInactive && (
+                        <button
+                          className="erp-btn flex-fill"
+                          onClick={() => handleToggleActiveStatus(emp)}
+                          disabled={isBusy}
+                          style={{
+                            fontFamily: FONT,
+                            fontSize: 13,
+                            padding: "8px",
+                            justifyContent: "center",
+                            background: "#d1fae5",
+                            color: "#059669",
+                            border: "1px solid #a7f3d0",
+                          }}
+                        >
+                          <Power size={14} /> Activate
+                        </button>
+                      )}
+
                       {/* Permanent Delete (mobile) */}
                       <button
                         className="erp-btn flex-fill"
@@ -1283,7 +1764,7 @@ const Employees = () => {
                         <XCircle size={14} /> Delete
                       </button>
 
-                      {(isInactive || isTerminated) && (
+                      {isTerminated && (
                         <button
                           className="erp-btn erp-btn-primary flex-fill"
                           onClick={() => handleReactivate(emp)}
@@ -1468,9 +1949,18 @@ const Employees = () => {
               <select
                 className="erp-input"
                 value={form.employment_type}
-                onChange={(e) =>
-                  setForm({ ...form, employment_type: e.target.value })
-                }
+                onChange={(e) => {
+                  const nextType = e.target.value;
+                  setForm({
+                    ...form,
+                    employment_type: nextType,
+                    work_mode: nextType === "INTERN" ? "WFH" : "OFFICE",
+                    intern_category:
+                      nextType === "INTERN"
+                        ? form.intern_category || "STANDARD"
+                        : "",
+                  });
+                }}
                 style={{ fontFamily: FONT }}
               >
                 <option value="PERMANENT">Permanent</option>
@@ -1478,6 +1968,38 @@ const Employees = () => {
                 <option value="INTERN">Intern</option>
               </select>
             </div>
+
+            <div className="col-12 col-sm-6">
+              <label className="erp-label">Work Mode *</label>
+              <select
+                className="erp-input"
+                value={form.work_mode || "OFFICE"}
+                onChange={(e) => setForm({ ...form, work_mode: e.target.value })}
+                style={{ fontFamily: FONT }}
+              >
+                <option value="OFFICE">Office</option>
+                <option value="WFH">Work From Home (WFH)</option>
+              </select>
+            </div>
+
+            {form.employment_type === "INTERN" && (
+              <div className="col-12 col-sm-6">
+                <label className="erp-label">Intern Category *</label>
+                <select
+                  className="erp-input"
+                  value={form.intern_category || "STANDARD"}
+                  onChange={(e) =>
+                    setForm({ ...form, intern_category: e.target.value })
+                  }
+                  style={{ fontFamily: FONT }}
+                >
+                  <option value="STANDARD">
+                    Standard Intern (Convert to Permanent)
+                  </option>
+                  <option value="SPECIFIC">Specific Intern</option>
+                </select>
+              </div>
+            )}
 
             <div className="col-12 col-sm-6">
               <label className="erp-label">Phone</label>
@@ -1600,12 +2122,9 @@ const Employees = () => {
 
             <div className="col-12 col-md-4">
               <label className="erp-label">Date of Birth</label>
-              <input
-                type="date"
-                className="erp-input"
+              <DobCalendarInput
                 value={form.dob}
-                onChange={(e) => setForm({ ...form, dob: e.target.value })}
-                style={{ fontFamily: FONT }}
+                onChange={(val) => setForm({ ...form, dob: val })}
               />
             </div>
 

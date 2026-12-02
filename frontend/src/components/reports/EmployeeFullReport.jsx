@@ -17,6 +17,7 @@ import {
   ClipboardList,
   CalendarDays,
   User as UserIcon,
+  Home,
 } from "lucide-react";
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from "recharts";
 import * as api from "../../api/reportApi";
@@ -362,7 +363,7 @@ const EmployeeFullReport = ({ employeeId, onBack }) => {
       <SectionHeader icon={Clock} title="Attendance" subtitle="Overall + this month" />
 
       <div className="row g-3 mb-4">
-        <div className="col-6 col-md-3">
+        <div className="col-6 col-md">
           <StatBox
             label="Present (Total)"
             value={attendance.all_time.present_days}
@@ -371,7 +372,7 @@ const EmployeeFullReport = ({ employeeId, onBack }) => {
             bg="#dcfce7"
           />
         </div>
-        <div className="col-6 col-md-3">
+        <div className="col-6 col-md">
           <StatBox
             label="Late (Total)"
             value={attendance.all_time.late_days}
@@ -380,7 +381,7 @@ const EmployeeFullReport = ({ employeeId, onBack }) => {
             bg="#fee2e2"
           />
         </div>
-        <div className="col-6 col-md-3">
+        <div className="col-6 col-md">
           <StatBox
             label="Early Out"
             value={attendance.all_time.early_logout_days}
@@ -389,7 +390,16 @@ const EmployeeFullReport = ({ employeeId, onBack }) => {
             bg="#fef3c7"
           />
         </div>
-        <div className="col-6 col-md-3">
+        <div className="col-6 col-md">
+          <StatBox
+            label="Accidental WFH"
+            value={attendance.all_time.accidental_wfh_days || 0}
+            Icon={Home}
+            color="#0369a1"
+            bg="#e0f2fe"
+          />
+        </div>
+        <div className="col-12 col-md">
           <StatBox
             label="Total Hours"
             value={formatHours(attendance.all_time.total_hours)}
@@ -461,41 +471,64 @@ const EmployeeFullReport = ({ employeeId, onBack }) => {
                     </tr>
                   </thead>
                   <tbody>
-                    {attendance.recent_records.map((a, i) => (
-                      <tr key={i}>
-                        <td style={{ fontSize: 12.5 }}>{formatDate(a.date)}</td>
-                        <td
-                          style={{
-                            color: a.is_late ? "#dc2626" : "#15803d",
-                            fontWeight: 600,
-                          }}
-                        >
-                          {formatTime(a.check_in)}
-                          {a.is_late && (
-                            <div style={{ fontSize: 10.5 }}>+{a.late_minutes}m</div>
-                          )}
-                        </td>
-                        <td
-                          style={{
-                            color: a.is_early_logout ? "#d97706" : "#6b7280",
-                            fontWeight: 600,
-                          }}
-                        >
-                          {formatTime(a.check_out)}
-                          {a.is_early_logout && (
-                            <div style={{ fontSize: 10.5 }}>
-                              −{a.early_minutes}m
-                            </div>
-                          )}
-                        </td>
-                        <td style={{ fontWeight: 600 }}>
-                          {formatHours(a.working_hours)}
-                        </td>
-                        <td>
-                          <StatusBadge rec={a} />
-                        </td>
-                      </tr>
-                    ))}
+                    {attendance.recent_records.map((a, i) => {
+                      const isAccidentalWfh =
+                        (a.work_mode || "").toUpperCase() === "ACCIDENTAL_WFH";
+
+                      return (
+                        <tr key={i}>
+                          <td style={{ fontSize: 12.5 }}>
+                            <div>{formatDate(a.date)}</div>
+                            {isAccidentalWfh && (
+                              <div
+                                style={{
+                                  marginTop: 4,
+                                  display: "inline-block",
+                                  padding: "2px 7px",
+                                  borderRadius: 5,
+                                  background: "#e0f2fe",
+                                  color: "#0369a1",
+                                  fontSize: 10,
+                                  fontWeight: 700,
+                                }}
+                              >
+                                Accidental Work From Home
+                              </div>
+                            )}
+                          </td>
+                          <td
+                            style={{
+                              color: a.is_late ? "#dc2626" : "#15803d",
+                              fontWeight: 600,
+                            }}
+                          >
+                            {formatTime(a.check_in)}
+                            {a.is_late && (
+                              <div style={{ fontSize: 10.5 }}>+{a.late_minutes}m</div>
+                            )}
+                          </td>
+                          <td
+                            style={{
+                              color: a.is_early_logout ? "#d97706" : "#6b7280",
+                              fontWeight: 600,
+                            }}
+                          >
+                            {formatTime(a.check_out)}
+                            {a.is_early_logout && (
+                              <div style={{ fontSize: 10.5 }}>
+                                −{a.early_minutes}m
+                              </div>
+                            )}
+                          </td>
+                          <td style={{ fontWeight: 600 }}>
+                            {formatHours(a.working_hours)}
+                          </td>
+                          <td>
+                            <StatusBadge rec={a} />
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

@@ -1,11 +1,20 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Eye, Printer, Download, Wallet, Loader2 } from "lucide-react";
+import {
+  Eye,
+  Printer,
+  Download,
+  Wallet,
+  Loader2,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
 import Layout from "../../components/layout/Layout";
 import Modal from "../../components/common/Modal";
 import PayslipPreview from "../../components/payroll/PayslipPreview";
 import * as api from "../../api/payrollApi";
 
 const FONT = "'Inter', 'Segoe UI', -apple-system, sans-serif";
+const PAGE_SIZE = 6;
 
 const formatCurrency = (n) => {
   if (n == null || isNaN(n)) return "0";
@@ -18,6 +27,7 @@ const EmployeePayslips = () => {
   const [loading, setLoading] = useState(true);
   const [preview, setPreview] = useState(null);
   const [downloadingId, setDownloadingId] = useState(null);
+  const [currentPage, setCurrentPage] = useState(1);
   const printRef = useRef(null);
 
   const load = useCallback(async () => {
@@ -25,6 +35,7 @@ const EmployeePayslips = () => {
     try {
       const res = await api.getMyPayslips();
       setItems(Array.isArray(res.data) ? res.data : []);
+      setCurrentPage(1);
     } catch (e) {
       console.error(e);
     } finally {
@@ -37,7 +48,14 @@ const EmployeePayslips = () => {
     api.getCompanyInfo().then((r) => setCompany(r.data)).catch(() => {});
   }, [load]);
 
-  // Print • opens browser print dialog
+  const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedItems = items.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE
+  );
+
+  // Print • opens browser print dialog (single A4 page)
   const handlePrint = () => {
     const content = printRef.current;
     if (!content) return;
@@ -45,8 +63,19 @@ const EmployeePayslips = () => {
     w.document.write(`
       <html><head><title>Payslip</title>
       <style>
-        @page { size: A4; margin: 12mm; }
-        body { margin: 0; padding: 0; font-family: 'Inter', 'Segoe UI', sans-serif; }
+        @page { size: A4 portrait; margin: 6mm; }
+        body {
+          margin: 0;
+          padding: 0;
+          font-family: 'Inter', 'Segoe UI', sans-serif;
+          -webkit-print-color-adjust: exact;
+          print-color-adjust: exact;
+        }
+        .ps-sheet {
+          zoom: 0.78;
+          page-break-inside: avoid;
+          break-inside: avoid;
+        }
       </style>
       </head><body>${content.innerHTML}</body></html>
     `);
@@ -58,7 +87,7 @@ const EmployeePayslips = () => {
     }, 400);
   };
 
-  // Direct PDF download
+  // Direct PDF download • single A4 page fit
   const handleDownload = async (payslip) => {
     setDownloadingId(payslip._id);
     setPreview(payslip);
@@ -89,21 +118,23 @@ const EmployeePayslips = () => {
 
       const pdfWidth = pdf.internal.pageSize.getWidth();
       const pdfHeight = pdf.internal.pageSize.getHeight();
-      const imgWidth = pdfWidth;
-      const imgHeight = (canvas.height * imgWidth) / canvas.width;
+      const margin = 6;
+      const maxWidth = pdfWidth - margin * 2;
+      const maxHeight = pdfHeight - margin * 2;
 
-      let heightLeft = imgHeight;
-      let position = 0;
+      let imgWidth = maxWidth;
+      let imgHeight = (canvas.height * imgWidth) / canvas.width;
 
-      pdf.addImage(imgData, "PNG", 0, position, imgWidth, imgHeight);
-      heightLeft -= pdfHeight;
-
-      while (heightLeft > 0) {
-        position = heightLeft - imgHeight;
-        pdf.addPage();
-        pdf.addImage(imgData, "PNG", 0, position, imgWidth, imgHeight);
-        heightLeft -= pdfHeight;
+      if (imgHeight > maxHeight) {
+        const ratio = maxHeight / imgHeight;
+        imgHeight = maxHeight;
+        imgWidth = imgWidth * ratio;
       }
+
+      const xOffset = (pdfWidth - imgWidth) / 2;
+      const yOffset = margin;
+
+      pdf.addImage(imgData, "PNG", xOffset, yOffset, imgWidth, imgHeight);
 
       const filename = `Payslip_${payslip.pay_period?.replace(/\s/g, "_")}_${
         payslip.employee_code
@@ -122,7 +153,7 @@ const EmployeePayslips = () => {
 
   return (
     <Layout>
-      <div style={{ fontFamily: FONT, maxWidth: 1000, margin: "0 auto" }}>
+      <div style={{ fontFamily: FONT, width: "100%" }}>
         {/* Header */}
         <div style={{ marginBottom: 24 }}>
           <h1
@@ -197,194 +228,245 @@ const EmployeePayslips = () => {
             </p>
           </div>
         ) : (
-          <div style={{ display: "grid", gap: 12 }}>
-            {items.map((p) => {
-              const isDownloading = downloadingId === p._id;
-              return (
-                <div
-                  key={p._id}
-                  style={{
-                    background: "white",
-                    border: "1px solid #e2e8f0",
-                    borderRadius: 14,
-                    padding: 20,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 16,
-                    flexWrap: "wrap",
-                    fontFamily: FONT,
-                    transition: "all 0.15s",
-                  }}
-                  onMouseEnter={(e) => {
-                    e.currentTarget.style.borderColor = "#cbd5e1";
-                    e.currentTarget.style.boxShadow =
-                      "0 4px 12px -4px rgba(0,0,0,0.06)";
-                  }}
-                  onMouseLeave={(e) => {
-                    e.currentTarget.style.borderColor = "#e2e8f0";
-                    e.currentTarget.style.boxShadow = "none";
-                  }}
-                >
-                  {/* Icon + Info */}
+          <>
+            <div style={{ display: "grid", gap: 12 }}>
+              {paginatedItems.map((p) => {
+                const isDownloading = downloadingId === p._id;
+                return (
                   <div
+                    key={p._id}
                     style={{
+                      background: "white",
+                      border: "1px solid #e2e8f0",
+                      borderRadius: 14,
+                      padding: 20,
                       display: "flex",
                       alignItems: "center",
+                      justifyContent: "space-between",
                       gap: 16,
-                      flex: "1 1 200px",
-                      minWidth: 0,
+                      flexWrap: "wrap",
+                      fontFamily: FONT,
+                      transition: "all 0.15s",
+                    }}
+                    onMouseEnter={(e) => {
+                      e.currentTarget.style.borderColor = "#cbd5e1";
+                      e.currentTarget.style.boxShadow =
+                        "0 4px 12px -4px rgba(0,0,0,0.06)";
+                    }}
+                    onMouseLeave={(e) => {
+                      e.currentTarget.style.borderColor = "#e2e8f0";
+                      e.currentTarget.style.boxShadow = "none";
                     }}
                   >
+                    {/* Icon + Info */}
                     <div
                       style={{
-                        width: 52,
-                        height: 52,
-                        borderRadius: 12,
-                        background: "#eef2ff",
-                        color: "#4f46e5",
                         display: "flex",
                         alignItems: "center",
-                        justifyContent: "center",
-                        flexShrink: 0,
+                        gap: 16,
+                        flex: "1 1 200px",
+                        minWidth: 0,
                       }}
                     >
-                      <Wallet size={22} strokeWidth={2.3} />
-                    </div>
-                    <div style={{ minWidth: 0 }}>
                       <div
                         style={{
-                          fontWeight: 700,
-                          fontSize: 15,
-                          color: "#0f172a",
+                          width: 52,
+                          height: 52,
+                          borderRadius: 12,
+                          background: "#eef2ff",
+                          color: "#4f46e5",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          flexShrink: 0,
                         }}
                       >
-                        {p.pay_period}
+                        <Wallet size={22} strokeWidth={2.3} />
+                      </div>
+                      <div style={{ minWidth: 0 }}>
+                        <div
+                          style={{
+                            fontWeight: 700,
+                            fontSize: 15,
+                            color: "#0f172a",
+                          }}
+                        >
+                          {p.pay_period}
+                        </div>
+                        <div
+                          style={{
+                            fontSize: 12.5,
+                            color: "#64748b",
+                            marginTop: 2,
+                          }}
+                        >
+                          Paid Days: {p.paid_days} • {p.payment_mode}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Net Salary */}
+                    <div style={{ textAlign: "right", minWidth: 100 }}>
+                      <div
+                        style={{
+                          fontSize: 10.5,
+                          color: "#94a3b8",
+                          fontWeight: 600,
+                          textTransform: "uppercase",
+                          letterSpacing: 0.4,
+                        }}
+                      >
+                        Net Salary
                       </div>
                       <div
                         style={{
-                          fontSize: 12.5,
-                          color: "#64748b",
-                          marginTop: 2,
+                          fontSize: 22,
+                          fontWeight: 800,
+                          color: "#1e40af",
+                          letterSpacing: "-0.5px",
                         }}
                       >
-                        Paid Days: {p.paid_days} • {p.payment_mode}
+                        ₹{formatCurrency(p.net_salary)}
                       </div>
                     </div>
-                  </div>
 
-                  {/* Net Salary */}
-                  <div style={{ textAlign: "right", minWidth: 100 }}>
+                    {/* Actions • Icon only */}
                     <div
                       style={{
-                        fontSize: 10.5,
-                        color: "#94a3b8",
-                        fontWeight: 600,
-                        textTransform: "uppercase",
-                        letterSpacing: 0.4,
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 8,
+                        flexWrap: "wrap",
                       }}
                     >
-                      Net Salary
-                    </div>
-                    <div
-                      style={{
-                        fontSize: 22,
-                        fontWeight: 800,
-                        color: "#1e40af",
-                        letterSpacing: "-0.5px",
-                      }}
-                    >
-                      ₹{formatCurrency(p.net_salary)}
+                      <span
+                        className={
+                          p.status === "Paid"
+                            ? "erp-badge erp-badge-green"
+                            : "erp-badge erp-badge-yellow"
+                        }
+                      >
+                        {p.status === "Paid" ? "● Paid" : "● Generated"}
+                      </span>
+
+                      {/* Eye icon */}
+                      <button
+                        onClick={() => setPreview(p)}
+                        disabled={isDownloading}
+                        title="View Payslip"
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          width: 36,
+                          height: 36,
+                          border: "1px solid #c7d2fe",
+                          background: "white",
+                          color: "#4f46e5",
+                          borderRadius: 8,
+                          cursor: isDownloading ? "not-allowed" : "pointer",
+                          opacity: isDownloading ? 0.5 : 1,
+                          transition: "all 0.15s",
+                        }}
+                        onMouseEnter={(e) => {
+                          if (!isDownloading)
+                            e.currentTarget.style.background = "#eef2ff";
+                        }}
+                        onMouseLeave={(e) =>
+                          (e.currentTarget.style.background = "white")
+                        }
+                      >
+                        <Eye size={16} />
+                      </button>
+
+                      {/* Download icon */}
+                      <button
+                        onClick={() => handleDownload(p)}
+                        disabled={isDownloading}
+                        title="Download PDF"
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          width: 36,
+                          height: 36,
+                          border: "1px solid #a7f3d0",
+                          background: "#ecfdf5",
+                          color: "#059669",
+                          borderRadius: 8,
+                          cursor: isDownloading ? "not-allowed" : "pointer",
+                          opacity: isDownloading ? 0.6 : 1,
+                          transition: "all 0.15s",
+                        }}
+                        onMouseEnter={(e) => {
+                          if (!isDownloading)
+                            e.currentTarget.style.background = "#d1fae5";
+                        }}
+                        onMouseLeave={(e) =>
+                          (e.currentTarget.style.background = "#ecfdf5")
+                        }
+                      >
+                        {isDownloading ? (
+                          <Loader2 size={16} className="spin" />
+                        ) : (
+                          <Download size={16} />
+                        )}
+                      </button>
                     </div>
                   </div>
+                );
+              })}
+            </div>
 
-                  {/* Actions • Icon only */}
-                  <div
-                    style={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 8,
-                      flexWrap: "wrap",
-                    }}
-                  >
-                    <span
-                      className={
-                        p.status === "Paid"
-                          ? "erp-badge erp-badge-green"
-                          : "erp-badge erp-badge-yellow"
-                      }
-                    >
-                      {p.status === "Paid" ? "● Paid" : "● Generated"}
-                    </span>
+            {/* Pagination */}
+            <div className="emp-payslip-pagination">
+              <div style={{ fontSize: 12.5, color: "#64748b" }}>
+                Showing{" "}
+                <strong>{(safePage - 1) * PAGE_SIZE + 1}</strong>–
+                <strong>{Math.min(safePage * PAGE_SIZE, items.length)}</strong>{" "}
+                of <strong>{items.length}</strong> payslips
+              </div>
 
-                    {/* Eye icon */}
+              <div className="emp-payslip-page-btns">
+                <button
+                  type="button"
+                  className="emp-payslip-page-btn"
+                  disabled={safePage <= 1}
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  aria-label="Previous page"
+                >
+                  <ChevronLeft size={14} />
+                </button>
+
+                {Array.from({ length: totalPages }, (_, idx) => idx + 1).map(
+                  (pageNum) => (
                     <button
-                      onClick={() => setPreview(p)}
-                      disabled={isDownloading}
-                      title="View Payslip"
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        width: 36,
-                        height: 36,
-                        border: "1px solid #c7d2fe",
-                        background: "white",
-                        color: "#4f46e5",
-                        borderRadius: 8,
-                        cursor: isDownloading ? "not-allowed" : "pointer",
-                        opacity: isDownloading ? 0.5 : 1,
-                        transition: "all 0.15s",
-                      }}
-                      onMouseEnter={(e) => {
-                        if (!isDownloading)
-                          e.currentTarget.style.background = "#eef2ff";
-                      }}
-                      onMouseLeave={(e) =>
-                        (e.currentTarget.style.background = "white")
-                      }
+                      key={pageNum}
+                      type="button"
+                      className={`emp-payslip-page-btn ${
+                        pageNum === safePage ? "active" : ""
+                      }`}
+                      onClick={() => setCurrentPage(pageNum)}
                     >
-                      <Eye size={16} />
+                      {pageNum}
                     </button>
+                  )
+                )}
 
-                    {/* Download icon */}
-                    <button
-                      onClick={() => handleDownload(p)}
-                      disabled={isDownloading}
-                      title="Download PDF"
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        width: 36,
-                        height: 36,
-                        border: "1px solid #a7f3d0",
-                        background: "#ecfdf5",
-                        color: "#059669",
-                        borderRadius: 8,
-                        cursor: isDownloading ? "not-allowed" : "pointer",
-                        opacity: isDownloading ? 0.6 : 1,
-                        transition: "all 0.15s",
-                      }}
-                      onMouseEnter={(e) => {
-                        if (!isDownloading)
-                          e.currentTarget.style.background = "#d1fae5";
-                      }}
-                      onMouseLeave={(e) =>
-                        (e.currentTarget.style.background = "#ecfdf5")
-                      }
-                    >
-                      {isDownloading ? (
-                        <Loader2 size={16} className="spin" />
-                      ) : (
-                        <Download size={16} />
-                      )}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                <button
+                  type="button"
+                  className="emp-payslip-page-btn"
+                  disabled={safePage >= totalPages}
+                  onClick={() =>
+                    setCurrentPage((p) => Math.min(totalPages, p + 1))
+                  }
+                  aria-label="Next page"
+                >
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            </div>
+          </>
         )}
       </div>
 
@@ -446,6 +528,57 @@ const EmployeePayslips = () => {
         }
         .spin {
           animation: spin 1s linear infinite;
+        }
+        .emp-payslip-pagination {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          margin-top: 16px;
+          padding: 12px 16px;
+          background: #ffffff;
+          border: 1px solid #e2e8f0;
+          border-radius: 12px;
+          flex-wrap: wrap;
+          font-family: ${FONT};
+        }
+        .emp-payslip-page-btns {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          flex-wrap: wrap;
+        }
+        .emp-payslip-page-btn {
+          min-width: 34px;
+          height: 34px;
+          padding: 0 10px;
+          border-radius: 8px;
+          border: 1px solid #e2e8f0;
+          background: #ffffff;
+          color: #334155;
+          font-size: 12.5px;
+          font-weight: 600;
+          cursor: pointer;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-family: ${FONT};
+        }
+        .emp-payslip-page-btn.active {
+          background: #4f46e5;
+          border-color: #4f46e5;
+          color: #ffffff;
+        }
+        .emp-payslip-page-btn:disabled {
+          opacity: 0.45;
+          cursor: not-allowed;
+        }
+        @media (max-width: 767px) {
+          .emp-payslip-pagination {
+            justify-content: center;
+            text-align: center;
+            padding: 10px 12px;
+          }
         }
       `}</style>
     </Layout>

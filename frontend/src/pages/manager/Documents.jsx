@@ -10,6 +10,7 @@ import {
   FolderOpen,
   Eye,
   Shield,
+  Download,
 } from "lucide-react";
 import Layout from "../../components/layout/Layout";
 import Modal from "../../components/common/Modal";
@@ -62,8 +63,10 @@ const ManagerDocuments = () => {
   const [file, setFile] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [downloadingDoc, setDownloadingDoc] = useState(false);
   const [toast, setToast] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null);
+  const [viewDoc, setViewDoc] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -161,6 +164,32 @@ const ManagerDocuments = () => {
     } finally {
       setSaving(false);
       setUploading(false);
+    }
+  };
+
+  const handleDownloadDocument = async (doc) => {
+    if (!doc?.file_id) return;
+    setDownloadingDoc(true);
+    try {
+      const url = api.documentFileUrl(doc.file_id);
+      const token = localStorage.getItem("token");
+      const headers = token ? { Authorization: `Bearer ${token}` } : {};
+      const res = await fetch(url, { headers });
+      if (!res.ok) throw new Error("Download failed");
+      const blob = await res.blob();
+      const blobUrl = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = blobUrl;
+      a.download = doc.file_name || `${doc.doc_name || "document"}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(blobUrl);
+    } catch (err) {
+      console.error(err);
+      setToast({ message: "Failed to download document", type: "error" });
+    } finally {
+      setDownloadingDoc(false);
     }
   };
 
@@ -301,12 +330,41 @@ const ManagerDocuments = () => {
           font-family: ${FONT};
           text-decoration: none;
         }
+        .doc-detail-box {
+          background: #f8fafc;
+          border: 1px solid #e2e8f0;
+          border-radius: 10px;
+          padding: 14px 16px;
+        }
+        .doc-detail-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 12px;
+        }
+        .doc-detail-label {
+          font-size: 11px;
+          font-weight: 700;
+          text-transform: uppercase;
+          letter-spacing: 0.4px;
+          color: #64748b;
+          margin-bottom: 3px;
+        }
+        .doc-detail-val {
+          font-size: 13px;
+          font-weight: 600;
+          color: #0f172a;
+          word-break: break-word;
+        }
 
         @media (max-width: 767px) {
           .doc-page .erp-page-title { font-size: 22px; }
           .doc-page .erp-page-subtitle { font-size: 12.5px; }
           .doc-page .erp-stat-value { font-size: 20px; }
           .doc-page .erp-stat-label { font-size: 10.5px; }
+          .doc-detail-grid {
+            grid-template-columns: 1fr;
+            gap: 10px;
+          }
         }
       `}</style>
 
@@ -714,7 +772,6 @@ const ManagerDocuments = () => {
                                   {doc.employee_code}
                                 </div>
                               </div>
-                              <Eye size={12} color="#9ca3af" />
                             </button>
                           </td>
 
@@ -816,20 +873,18 @@ const ManagerDocuments = () => {
 
                           <td>
                             <div className="d-flex gap-1">
-                              <a
-                                href={api.documentFileUrl(doc.file_id)}
-                                target="_blank"
-                                rel="noreferrer"
+                              <button
+                                type="button"
+                                onClick={() => setViewDoc(doc)}
                                 className="erp-icon-btn"
-                                title="View / Download"
+                                title="View Document"
                                 style={{
                                   padding: 6,
                                   color: "#4f46e5",
-                                  textDecoration: "none",
                                 }}
                               >
                                 <Eye size={13} />
-                              </a>
+                              </button>
                               <button
                                 className="erp-icon-btn erp-icon-btn-danger"
                                 onClick={() => setConfirmDelete(doc)}
@@ -917,7 +972,6 @@ const ManagerDocuments = () => {
                           {doc.employee_code}
                         </div>
                       </div>
-                      <Eye size={13} color="#9ca3af" />
                     </button>
 
                     {/* Grid info */}
@@ -1001,15 +1055,14 @@ const ManagerDocuments = () => {
 
                     {/* Actions */}
                     <div className="doc-mobile-actions">
-                      <a
-                        href={api.documentFileUrl(doc.file_id)}
-                        target="_blank"
-                        rel="noreferrer"
+                      <button
+                        type="button"
+                        onClick={() => setViewDoc(doc)}
                         className="erp-icon-btn"
                         style={{ color: "#4f46e5" }}
                       >
                         <Eye size={13} /> View
-                      </a>
+                      </button>
                       <button
                         className="erp-icon-btn"
                         onClick={() => setConfirmDelete(doc)}
@@ -1025,6 +1078,121 @@ const ManagerDocuments = () => {
           </>
         )}
       </div>
+
+      {/* View Document Modal (No auto-download, Download on click) */}
+      <Modal
+        open={!!viewDoc}
+        onClose={() => setViewDoc(null)}
+        title={viewDoc ? viewDoc.doc_name : "Document Details"}
+        footer={
+          <>
+            <button
+              className="erp-btn erp-btn-outline"
+              onClick={() => setViewDoc(null)}
+              style={{ fontFamily: FONT }}
+            >
+              Close
+            </button>
+            {viewDoc?.file_id && (
+              <button
+                type="button"
+                className="erp-btn erp-btn-primary"
+                onClick={() => handleDownloadDocument(viewDoc)}
+                disabled={downloadingDoc}
+                style={{ fontFamily: FONT }}
+              >
+                <Download size={14} />
+                {downloadingDoc ? "Downloading..." : "Download"}
+              </button>
+            )}
+          </>
+        }
+      >
+        {viewDoc && (
+          <div style={{ fontFamily: FONT, fontSize: 13 }}>
+            <div className="doc-detail-box mb-3">
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 12,
+                  marginBottom: 12,
+                  paddingBottom: 12,
+                  borderBottom: "1px solid #e2e8f0",
+                }}
+              >
+                <div
+                  style={{
+                    width: 42,
+                    height: 42,
+                    borderRadius: 10,
+                    background: "#eef2ff",
+                    color: "#4f46e5",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    flexShrink: 0,
+                  }}
+                >
+                  <FileText size={20} />
+                </div>
+                <div style={{ minWidth: 0, flex: 1 }}>
+                  <div
+                    style={{
+                      fontWeight: 700,
+                      fontSize: 15,
+                      color: "#0f172a",
+                      wordBreak: "break-word",
+                    }}
+                  >
+                    {viewDoc.doc_name}
+                  </div>
+                  <div style={{ fontSize: 12, color: "#64748b" }}>
+                    {viewDoc.file_name} • {formatSize(viewDoc.file_size)}
+                  </div>
+                </div>
+              </div>
+
+              <div className="doc-detail-grid">
+                <div>
+                  <div className="doc-detail-label">Employee</div>
+                  <div className="doc-detail-val">
+                    {viewDoc.employee_name} ({viewDoc.employee_code})
+                  </div>
+                </div>
+                <div>
+                  <div className="doc-detail-label">Category</div>
+                  <div className="doc-detail-val">{viewDoc.doc_category}</div>
+                </div>
+                <div>
+                  <div className="doc-detail-label">Uploaded By</div>
+                  <div className="doc-detail-val">
+                    {viewDoc.uploaded_by_name}
+                  </div>
+                </div>
+                <div>
+                  <div className="doc-detail-label">Uploaded Date</div>
+                  <div className="doc-detail-val">
+                    {formatDateTime(viewDoc.created_at)}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {viewDoc.description && (
+              <div className="doc-detail-box">
+                <div className="doc-detail-label">Description</div>
+                <div
+                  className="doc-detail-val"
+                  style={{ fontWeight: 500, lineHeight: 1.5 }}
+                >
+                  {viewDoc.description}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </Modal>
 
       {/* Upload Modal */}
       <Modal
@@ -1097,7 +1265,7 @@ const ManagerDocuments = () => {
             <label className="erp-label">Document Name *</label>
             <input
               className="erp-input"
-              placeholder="e.g., Aadhaar Card"
+              placeholder="e.g., Document Name"
               value={form.doc_name}
               onChange={(e) =>
                 setForm({ ...form, doc_name: e.target.value })

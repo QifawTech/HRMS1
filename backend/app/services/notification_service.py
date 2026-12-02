@@ -102,3 +102,34 @@ def _safe_oid(s):
         return ObjectId(s)
     except Exception:
         return None
+
+
+def notify_wfh_toggled(employee_id, enabled=True):
+    """Notify all active managers when an employee toggles WFH mode."""
+    oid = _safe_oid(employee_id)
+    if not oid:
+        return
+
+    emp = employees().find_one({"_id": oid})
+    emp_name = (
+        f"{emp.get('first_name', '')} {emp.get('last_name', '')}".strip()
+        if emp else "Employee"
+    )
+    emp_code = f" ({emp['employee_code']})" if emp and emp.get("employee_code") else ""
+
+    if enabled:
+        notify_all_managers(
+            title="Work From Home Enabled",
+            message=f"{emp_name}{emp_code} turned ON Work From Home.",
+            notif_type="WFH_ENABLED",
+            link="/manager/attendance",
+            related_id=oid,
+        )
+    else:
+        notify_all_managers(
+            title="Work From Home Disabled",
+            message=f"{emp_name}{emp_code} turned OFF Work From Home.",
+            notif_type="WFH_DISABLED",
+            link="/manager/attendance",
+            related_id=oid,
+        )

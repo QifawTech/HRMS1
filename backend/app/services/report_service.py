@@ -99,6 +99,10 @@ def employee_report(filters):
             "employee_id": e["_id"],
             "is_late": True,
         })
+        accidental_wfh = attendance().count_documents({
+            "employee_id": e["_id"],
+            "work_mode": "ACCIDENTAL_WFH",
+        })
 
         records.append({
             "employee_id": str(e["_id"]),
@@ -108,11 +112,13 @@ def employee_report(filters):
             "phone": e.get("phone") or "—",
             "department": dept or "—",
             "status": e.get("status", "ACTIVE"),
+            "work_mode": (e.get("work_mode") or "OFFICE").upper(),
             "joined": e["date_of_joining"].isoformat()
             if e.get("date_of_joining")
             else None,
             "present_days": present,
             "late_days": late,
+            "accidental_wfh_days": accidental_wfh,
         })
 
     return {
@@ -191,6 +197,7 @@ def attendance_report(filters):
             "late_minutes": a.get("late_minutes", 0),
             "early_minutes": a.get("early_minutes", 0),
             "status": rec_status,
+            "work_mode": (a.get("work_mode") or "OFFICE").upper(),
         })
 
     total_hours = sum(r["working_hours"] or 0 for r in records)
@@ -202,6 +209,7 @@ def attendance_report(filters):
             "present": sum(1 for r in records if r["status"] == "PRESENT"),
             "late": sum(1 for r in records if "Late" in r["status"]),
             "early": sum(1 for r in records if "Early" in r["status"]),
+            "accidental_wfh": sum(1 for r in records if r["work_mode"] == "ACCIDENTAL_WFH"),
             "total_hours": round(total_hours, 2),
         },
     }
@@ -539,6 +547,7 @@ def employee_full_report(emp_id):
     total_present = 0
     total_late = 0
     total_early = 0
+    total_accidental_wfh = 0
     total_hours = 0
 
     for a in all_att:
@@ -549,6 +558,8 @@ def employee_full_report(emp_id):
             total_late += 1
         if a.get("is_early_logout"):
             total_early += 1
+        if (a.get("work_mode") or "").upper() == "ACCIDENTAL_WFH":
+            total_accidental_wfh += 1
 
     today = now_ist()
     month_start = today.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
@@ -557,6 +568,9 @@ def employee_full_report(emp_id):
     month_present = sum(1 for a in month_att if a.get("check_in") and a.get("check_out"))
     month_late = sum(1 for a in month_att if a.get("is_late"))
     month_early = sum(1 for a in month_att if a.get("is_early_logout"))
+    month_accidental_wfh = sum(
+        1 for a in month_att if (a.get("work_mode") or "").upper() == "ACCIDENTAL_WFH"
+    )
     month_hours = round(
         sum(a.get("working_hours", 0) or 0 for a in month_att), 2
     )
@@ -574,6 +588,7 @@ def employee_full_report(emp_id):
             "early_minutes": a.get("early_minutes", 0),
             "early_logout_reason": a.get("early_logout_reason"),
             "status": a.get("status", "PRESENT"),
+            "work_mode": (a.get("work_mode") or "OFFICE").upper(),
         })
 
     all_leaves = list(leave_requests().find({"employee_id": oid}).sort("created_at", -1))
@@ -655,12 +670,14 @@ def employee_full_report(emp_id):
                 "present_days": total_present,
                 "late_days": total_late,
                 "early_logout_days": total_early,
+                "accidental_wfh_days": total_accidental_wfh,
                 "total_hours": round(total_hours, 2),
             },
             "this_month": {
                 "present_days": month_present,
                 "late_days": month_late,
                 "early_logout_days": month_early,
+                "accidental_wfh_days": month_accidental_wfh,
                 "total_hours": month_hours,
             },
             "recent_records": recent_records,

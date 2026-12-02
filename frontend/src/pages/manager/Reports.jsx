@@ -244,6 +244,7 @@ const ManagerReports = () => {
     department_id: "",
     employee_id: "",
     status: "",
+    work_mode: "ALL",
     search: "",
     start_date: new Date(
       new Date().getFullYear(),
@@ -336,6 +337,13 @@ const ManagerReports = () => {
     setDetailEmployeeId(null);
   };
 
+  const displayedRecords =
+    activeReport === "attendance" && filters.work_mode === "ACCIDENTAL_WFH"
+      ? (data.records || []).filter(
+          (r) => (r.work_mode || "").toUpperCase() === "ACCIDENTAL_WFH"
+        )
+      : data.records || [];
+
   const handleExport = () => {
     let rows = [];
     if (activeReport === "monthly") {
@@ -352,7 +360,7 @@ const ManagerReports = () => {
         "Attendance %": e.attendance_pct,
       }));
     } else {
-      rows = data.records || [];
+      rows = displayedRecords;
     }
 
     if (!rows.length) {
@@ -718,13 +726,13 @@ const ManagerReports = () => {
             >
               <Download size={14} /> Export CSV
             </button>
-            <button
+            {/* <button
               className="erp-btn erp-btn-outline"
               onClick={() => window.print()}
               style={{ fontFamily: FONT }}
             >
               <Printer size={14} /> Print
-            </button>
+            </button> */}
           </div>
         </div>
 
@@ -819,6 +827,27 @@ const ManagerReports = () => {
                             {emp.first_name} {emp.last_name}
                           </option>
                         ))}
+                      </select>
+                    </div>
+                  )}
+
+                  {activeReport === "attendance" && (
+                    <div className="col-12 col-md-3">
+                      <label className="erp-label">Work Mode</label>
+                      <select
+                        className="erp-input"
+                        value={filters.work_mode}
+                        onChange={(e) =>
+                          setFilters({
+                            ...filters,
+                            work_mode: e.target.value,
+                          })
+                        }
+                      >
+                        <option value="ALL">All Records</option>
+                        <option value="ACCIDENTAL_WFH">
+                          Accidental WFH Only
+                        </option>
                       </select>
                     </div>
                   )}
@@ -1202,7 +1231,7 @@ const ManagerReports = () => {
                 <span style={{ color: "#9ca3af", fontWeight: 500 }}>
                   {activeReport === "monthly"
                     ? data.employees?.length || 0
-                    : data.records?.length || 0}{" "}
+                    : displayedRecords.length}{" "}
                   rows
                 </span>
               </div>
@@ -1217,7 +1246,7 @@ const ManagerReports = () => {
                 </div>
               ) : (activeReport === "monthly"
                   ? !data.employees || data.employees.length === 0
-                  : !data.records || data.records.length === 0) ? (
+                  : displayedRecords.length === 0) ? (
                 <div
                   className="text-center py-5"
                   style={{ color: "#9ca3af", fontFamily: FONT }}
@@ -1251,6 +1280,7 @@ const ManagerReports = () => {
                             <th>Joined</th>
                             <th>Present</th>
                             <th>Late</th>
+                            <th>Accidental WFH</th>
                             <th>Status</th>
                             <th style={{ width: 60 }}></th>
                           </tr>
@@ -1305,7 +1335,7 @@ const ManagerReports = () => {
                       </thead>
                       <tbody>
                         {activeReport === "employees" &&
-                          data.records.map((r) => (
+                          displayedRecords.map((r) => (
                             <tr key={r.employee_id}>
                               <td style={{ fontWeight: 600 }}>{r.name}</td>
                               <td>
@@ -1327,6 +1357,23 @@ const ManagerReports = () => {
                                     }}
                                   >
                                     {r.late_days}
+                                  </span>
+                                ) : (
+                                  <span style={{ color: "#9ca3af" }}>0</span>
+                                )}
+                              </td>
+                              <td>
+                                {r.accidental_wfh_days > 0 ? (
+                                  <span
+                                    className="erp-badge"
+                                    style={{
+                                      background: "#e0f2fe",
+                                      color: "#0369a1",
+                                      fontWeight: 700,
+                                    }}
+                                  >
+                                    {r.accidental_wfh_days}{" "}
+                                    {r.accidental_wfh_days === 1 ? "day" : "days"}
                                   </span>
                                 ) : (
                                   <span style={{ color: "#9ca3af" }}>0</span>
@@ -1359,73 +1406,95 @@ const ManagerReports = () => {
                           ))}
 
                         {activeReport === "attendance" &&
-                          data.records.map((r, i) => (
-                            <tr key={i}>
-                              <td style={{ fontSize: 12.5 }}>
-                                {formatDate(r.date)}
-                              </td>
-                              <td>
-                                <div style={{ fontWeight: 600 }}>
-                                  {r.employee_name}
-                                </div>
-                                <div
-                                  style={{
-                                    fontSize: 11,
-                                    color: "#6b7280",
-                                  }}
-                                >
-                                  {r.employee_code}
-                                </div>
-                              </td>
-                              <td>{formatTime(r.check_in)}</td>
-                              <td>{formatTime(r.check_out)}</td>
-                              <td>{formatHours(r.working_hours)}</td>
-                              <td>
-                                {r.late_minutes > 0 ? (
-                                  <span
+                          displayedRecords.map((r, i) => {
+                            const isAccidentalWfh =
+                              (r.work_mode || "").toUpperCase() ===
+                              "ACCIDENTAL_WFH";
+
+                            return (
+                              <tr key={i}>
+                                <td style={{ fontSize: 12.5 }}>
+                                  <div>{formatDate(r.date)}</div>
+                                  {isAccidentalWfh && (
+                                    <div
+                                      style={{
+                                        marginTop: 4,
+                                        display: "inline-block",
+                                        padding: "2px 7px",
+                                        borderRadius: 5,
+                                        background: "#e0f2fe",
+                                        color: "#0369a1",
+                                        fontSize: 10,
+                                        fontWeight: 700,
+                                      }}
+                                    >
+                                      Accidental Work From Home
+                                    </div>
+                                  )}
+                                </td>
+                                <td>
+                                  <div style={{ fontWeight: 600 }}>
+                                    {r.employee_name}
+                                  </div>
+                                  <div
                                     style={{
-                                      color: "#dc2626",
-                                      fontWeight: 600,
+                                      fontSize: 11,
+                                      color: "#6b7280",
                                     }}
                                   >
-                                    {r.late_minutes}m
-                                  </span>
-                                ) : (
-                                  <span style={{ color: "#9ca3af" }}>•</span>
-                                )}
-                              </td>
-                              <td>
-                                {r.early_minutes > 0 ? (
+                                    {r.employee_code}
+                                  </div>
+                                </td>
+                                <td>{formatTime(r.check_in)}</td>
+                                <td>{formatTime(r.check_out)}</td>
+                                <td>{formatHours(r.working_hours)}</td>
+                                <td>
+                                  {r.late_minutes > 0 ? (
+                                    <span
+                                      style={{
+                                        color: "#dc2626",
+                                        fontWeight: 600,
+                                      }}
+                                    >
+                                      {r.late_minutes}m
+                                    </span>
+                                  ) : (
+                                    <span style={{ color: "#9ca3af" }}>•</span>
+                                  )}
+                                </td>
+                                <td>
+                                  {r.early_minutes > 0 ? (
+                                    <span
+                                      style={{
+                                        color: "#d97706",
+                                        fontWeight: 600,
+                                      }}
+                                    >
+                                      {r.early_minutes}m
+                                    </span>
+                                  ) : (
+                                    <span style={{ color: "#9ca3af" }}>•</span>
+                                  )}
+                                </td>
+                                <td>
                                   <span
-                                    style={{
-                                      color: "#d97706",
-                                      fontWeight: 600,
-                                    }}
+                                    className={
+                                      r.status === "PRESENT"
+                                        ? "erp-badge erp-badge-green"
+                                        : r.status.includes("Late")
+                                        ? "erp-badge erp-badge-red"
+                                        : "erp-badge erp-badge-gray"
+                                    }
                                   >
-                                    {r.early_minutes}m
+                                    {r.status}
                                   </span>
-                                ) : (
-                                  <span style={{ color: "#9ca3af" }}>•</span>
-                                )}
-                              </td>
-                              <td>
-                                <span
-                                  className={
-                                    r.status === "PRESENT"
-                                      ? "erp-badge erp-badge-green"
-                                      : r.status.includes("Late")
-                                      ? "erp-badge erp-badge-red"
-                                      : "erp-badge erp-badge-gray"
-                                  }
-                                >
-                                  {r.status}
-                                </span>
-                              </td>
-                            </tr>
-                          ))}
+                                </td>
+                              </tr>
+                            );
+                          })}
 
                         {activeReport === "leaves" &&
-                          data.records.map((r, i) => (
+                          displayedRecords.map((r, i) => (
                             <tr key={i}>
                               <td>
                                 <div style={{ fontWeight: 600 }}>
@@ -1473,7 +1542,7 @@ const ManagerReports = () => {
                           ))}
 
                         {activeReport === "departments" &&
-                          data.records.map((r) => (
+                          displayedRecords.map((r) => (
                             <tr key={r.department_id}>
                               <td style={{ fontWeight: 600 }}>{r.name}</td>
                               <td>
@@ -1598,7 +1667,7 @@ const ManagerReports = () => {
                   {/* Mobile Cards */}
                   <div className="d-lg-none" style={{ padding: 12 }}>
                     {activeReport === "employees" &&
-                      data.records.map((r) => (
+                      displayedRecords.map((r) => (
                         <MobileRecordCard key={r.employee_id}>
                           <div className="rpt-mobile-head">
                             <div style={{ minWidth: 0, flex: 1 }}>
@@ -1637,6 +1706,21 @@ const ManagerReports = () => {
                                 r.late_days > 0 ? "#dc2626" : "#0f172a"
                               }
                             />
+                            <MobileField
+                              label="Accidental WFH"
+                              value={
+                                r.accidental_wfh_days > 0
+                                  ? `${r.accidental_wfh_days} ${
+                                      r.accidental_wfh_days === 1 ? "day" : "days"
+                                    }`
+                                  : "0"
+                              }
+                              color={
+                                r.accidental_wfh_days > 0
+                                  ? "#0369a1"
+                                  : "#9ca3af"
+                              }
+                            />
                             <div
                               style={{
                                 display: "flex",
@@ -1670,70 +1754,92 @@ const ManagerReports = () => {
                       ))}
 
                     {activeReport === "attendance" &&
-                      data.records.map((r, i) => (
-                        <MobileRecordCard key={i}>
-                          <div className="rpt-mobile-head">
-                            <div style={{ minWidth: 0, flex: 1 }}>
-                              <div className="rpt-mobile-name">
-                                {r.employee_name}
+                      displayedRecords.map((r, i) => {
+                        const isAccidentalWfh =
+                          (r.work_mode || "").toUpperCase() ===
+                          "ACCIDENTAL_WFH";
+
+                        return (
+                          <MobileRecordCard key={i}>
+                            <div className="rpt-mobile-head">
+                              <div style={{ minWidth: 0, flex: 1 }}>
+                                <div className="rpt-mobile-name">
+                                  {r.employee_name}
+                                </div>
+                                <div className="rpt-mobile-sub">
+                                  {r.employee_code} • {formatDate(r.date)}
+                                </div>
+                                {isAccidentalWfh && (
+                                  <div
+                                    style={{
+                                      marginTop: 5,
+                                      display: "inline-block",
+                                      padding: "2px 8px",
+                                      borderRadius: 6,
+                                      background: "#e0f2fe",
+                                      color: "#0369a1",
+                                      fontSize: 10.5,
+                                      fontWeight: 700,
+                                    }}
+                                  >
+                                    Accidental Work From Home
+                                  </div>
+                                )}
                               </div>
-                              <div className="rpt-mobile-sub">
-                                {r.employee_code} • {formatDate(r.date)}
-                              </div>
+                              <span
+                                className={
+                                  r.status === "PRESENT"
+                                    ? "erp-badge erp-badge-green"
+                                    : r.status.includes("Late")
+                                    ? "erp-badge erp-badge-red"
+                                    : "erp-badge erp-badge-gray"
+                                }
+                                style={{ flexShrink: 0, fontSize: 10 }}
+                              >
+                                {r.status}
+                              </span>
                             </div>
-                            <span
-                              className={
-                                r.status === "PRESENT"
-                                  ? "erp-badge erp-badge-green"
-                                  : r.status.includes("Late")
-                                  ? "erp-badge erp-badge-red"
-                                  : "erp-badge erp-badge-gray"
-                              }
-                              style={{ flexShrink: 0, fontSize: 10 }}
-                            >
-                              {r.status}
-                            </span>
-                          </div>
-                          <div className="rpt-mobile-grid">
-                            <MobileField
-                              label="Check In"
-                              value={formatTime(r.check_in)}
-                              color={
-                                r.late_minutes > 0 ? "#dc2626" : undefined
-                              }
-                            />
-                            <MobileField
-                              label="Check Out"
-                              value={formatTime(r.check_out)}
-                            />
-                            <MobileField
-                              label="Hours"
-                              value={formatHours(r.working_hours)}
-                            />
-                            <MobileField
-                              label="Late"
-                              value={
-                                r.late_minutes > 0
-                                  ? `${r.late_minutes}m`
-                                  : "•"
-                              }
-                              color={
-                                r.late_minutes > 0 ? "#dc2626" : "#9ca3af"
-                              }
-                            />
-                            {r.early_minutes > 0 && (
+                            <div className="rpt-mobile-grid">
                               <MobileField
-                                label="Early"
-                                value={`${r.early_minutes}m`}
-                                color="#d97706"
+                                label="Check In"
+                                value={formatTime(r.check_in)}
+                                color={
+                                  r.late_minutes > 0 ? "#dc2626" : undefined
+                                }
                               />
-                            )}
-                          </div>
-                        </MobileRecordCard>
-                      ))}
+                              <MobileField
+                                label="Check Out"
+                                value={formatTime(r.check_out)}
+                              />
+                              <MobileField
+                                label="Hours"
+                                value={formatHours(r.working_hours)}
+                              />
+                              <MobileField
+                                label="Late"
+                                value={
+                                  r.late_minutes > 0
+                                    ? `${r.late_minutes}m`
+                                    : "•"
+                                }
+                                color={
+                                  r.late_minutes > 0 ? "#dc2626" : "#9ca3af"
+                                }
+                              />
+                              {r.early_minutes > 0 && (
+                                <MobileField
+                                  label="Early"
+                                  value={`${r.early_minutes}m`}
+                                  color="#d97706"
+                                />
+                              )}
+                            </div>
+                          </MobileRecordCard>
+                        );
+                      })}
 
                     {activeReport === "leaves" &&
-                      data.records.map((r, i) => (
+                      displayedRecords.map((r, i) => (
                         <MobileRecordCard key={i}>
                           <div className="rpt-mobile-head">
                             <div style={{ minWidth: 0, flex: 1 }}>
@@ -1789,7 +1895,7 @@ const ManagerReports = () => {
                       ))}
 
                     {activeReport === "departments" &&
-                      data.records.map((r) => (
+                      displayedRecords.map((r) => (
                         <MobileRecordCard key={r.department_id}>
                           <div className="rpt-mobile-head">
                             <div style={{ minWidth: 0, flex: 1 }}>

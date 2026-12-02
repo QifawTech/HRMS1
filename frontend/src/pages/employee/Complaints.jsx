@@ -5,8 +5,9 @@ import {
   Clock,
   CheckCircle2,
   AlertCircle,
-  X,
   Send,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import Layout from "../../components/layout/Layout";
 import Modal from "../../components/common/Modal";
@@ -14,6 +15,7 @@ import Toast from "../../components/common/Toast";
 import * as api from "../../api/complaintApi";
 
 const FONT = "'Inter', 'Segoe UI', -apple-system, sans-serif";
+const PAGE_SIZE = 6;
 
 const STATUS_STYLES = {
   PENDING: {
@@ -86,6 +88,7 @@ const EmployeeComplaints = () => {
   const [stats, setStats] = useState({ pending: 0, solved: 0 });
   const [loading, setLoading] = useState(true);
   const [filterStatus, setFilterStatus] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
   const [modalOpen, setModalOpen] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
@@ -96,6 +99,7 @@ const EmployeeComplaints = () => {
     try {
       const res = await api.getMyComplaints(filterStatus);
       setItems(Array.isArray(res.data) ? res.data : []);
+      setCurrentPage(1);
     } catch (e) {
       console.error(e);
     } finally {
@@ -114,6 +118,13 @@ const EmployeeComplaints = () => {
       solved: items.filter((c) => c.status === "SOLVED").length,
     });
   }, [items]);
+
+  const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedItems = items.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE
+  );
 
   const openAdd = () => {
     setForm(emptyForm);
@@ -159,8 +170,10 @@ const EmployeeComplaints = () => {
         .cmp-page * { font-family: ${FONT}; }
         .cmp-page {
           font-family: ${FONT};
-          max-width: 1000px;
-          margin: 0 auto;
+          width: 100%;
+          max-width: 100%;
+          margin-left: 0;
+          margin-right: auto;
           color: #0f172a;
         }
 
@@ -352,6 +365,49 @@ const EmployeeComplaints = () => {
           flex-wrap: wrap;
         }
 
+        .cmp-pagination {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          margin-top: 16px;
+          padding: 12px 16px;
+          background: white;
+          border: 1px solid #e4e4e7;
+          border-radius: 12px;
+          flex-wrap: wrap;
+        }
+        .cmp-page-btns {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          flex-wrap: wrap;
+        }
+        .cmp-page-btn {
+          min-width: 34px;
+          height: 34px;
+          padding: 0 10px;
+          border-radius: 8px;
+          border: 1px solid #e4e4e7;
+          background: white;
+          color: #3f3f46;
+          font-size: 12.5px;
+          font-weight: 600;
+          cursor: pointer;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+        }
+        .cmp-page-btn.active {
+          background: #09090b;
+          border-color: #09090b;
+          color: white;
+        }
+        .cmp-page-btn:disabled {
+          opacity: 0.45;
+          cursor: not-allowed;
+        }
+
         .cmp-empty {
           background: white;
           border: 1px dashed #e4e4e7;
@@ -403,6 +459,7 @@ const EmployeeComplaints = () => {
           .cmp-toolbar { flex-direction: column; }
           .cmp-tabs { width: 100%; justify-content: space-between; }
           .cmp-tab { flex: 1; text-align: center; }
+          .cmp-pagination { justify-content: center; text-align: center; padding: 10px 12px; }
         }
       `}</style>
 
@@ -481,70 +538,121 @@ const EmployeeComplaints = () => {
             </div>
           </div>
         ) : (
-          items.map((c) => {
-            const st = STATUS_STYLES[c.status] || STATUS_STYLES.PENDING;
-            const StatusIcon = st.icon;
-            const pr = PRIORITY_LABELS[c.priority] || PRIORITY_LABELS.NORMAL;
+          <>
+            {paginatedItems.map((c) => {
+              const st = STATUS_STYLES[c.status] || STATUS_STYLES.PENDING;
+              const StatusIcon = st.icon;
+              const pr = PRIORITY_LABELS[c.priority] || PRIORITY_LABELS.NORMAL;
 
-            return (
-              <div key={c._id} className="cmp-card">
-                <div className="cmp-card-top">
-                  <div className="cmp-card-subject">{c.subject}</div>
-                  <div className="cmp-badges">
-                    <span
-                      className="cmp-pill"
-                      style={{
-                        background: st.bg,
-                        color: st.color,
-                        borderColor: st.border,
-                      }}
-                    >
-                      <StatusIcon size={11} strokeWidth={2.5} />
-                      {st.label}
-                    </span>
-                    <span
-                      className="cmp-pill"
-                      style={{
-                        background: "#f4f4f5",
-                        color: "#52525b",
-                        borderColor: "#e4e4e7",
-                      }}
-                    >
-                      {c.category}
-                    </span>
-                    <span
-                      className="cmp-pill"
-                      style={{
-                        background: "white",
-                        color: pr.color,
-                        borderColor: "#e4e4e7",
-                      }}
-                    >
-                      {pr.label}
-                    </span>
+              return (
+                <div key={c._id} className="cmp-card">
+                  <div className="cmp-card-top">
+                    <div className="cmp-card-subject">{c.subject}</div>
+                    <div className="cmp-badges">
+                      <span
+                        className="cmp-pill"
+                        style={{
+                          background: st.bg,
+                          color: st.color,
+                          borderColor: st.border,
+                        }}
+                      >
+                        <StatusIcon size={11} strokeWidth={2.5} />
+                        {st.label}
+                      </span>
+                      <span
+                        className="cmp-pill"
+                        style={{
+                          background: "#f4f4f5",
+                          color: "#52525b",
+                          borderColor: "#e4e4e7",
+                        }}
+                      >
+                        {c.category}
+                      </span>
+                      <span
+                        className="cmp-pill"
+                        style={{
+                          background: "white",
+                          color: pr.color,
+                          borderColor: "#e4e4e7",
+                        }}
+                      >
+                        {pr.label}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="cmp-desc">{c.description}</div>
+
+                  {c.manager_notes && (
+                    <div className="cmp-notes">
+                      <strong>Manager Response</strong>
+                      {c.manager_notes}
+                    </div>
+                  )}
+
+                  <div className="cmp-meta">
+                    <span>Submitted: {formatDate(c.created_at)}</span>
+                    {c.status === "SOLVED" && c.resolved_at && (
+                      <span style={{ color: "#059669", fontWeight: 600 }}>
+                        ✓ Solved: {formatDate(c.resolved_at)}
+                      </span>
+                    )}
                   </div>
                 </div>
+              );
+            })}
 
-                <div className="cmp-desc">{c.description}</div>
+            {/* Pagination */}
+            <div className="cmp-pagination">
+              <div style={{ fontSize: 12.5, color: "#64748b" }}>
+                Showing{" "}
+                <strong>{(safePage - 1) * PAGE_SIZE + 1}</strong>–
+                <strong>{Math.min(safePage * PAGE_SIZE, items.length)}</strong>{" "}
+                of <strong>{items.length}</strong> complaints
+              </div>
 
-                {c.manager_notes && (
-                  <div className="cmp-notes">
-                    <strong>Manager Response</strong>
-                    {c.manager_notes}
-                  </div>
+              <div className="cmp-page-btns">
+                <button
+                  type="button"
+                  className="cmp-page-btn"
+                  disabled={safePage <= 1}
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  aria-label="Previous page"
+                >
+                  <ChevronLeft size={14} />
+                </button>
+
+                {Array.from({ length: totalPages }, (_, idx) => idx + 1).map(
+                  (pageNum) => (
+                    <button
+                      key={pageNum}
+                      type="button"
+                      className={`cmp-page-btn ${
+                        pageNum === safePage ? "active" : ""
+                      }`}
+                      onClick={() => setCurrentPage(pageNum)}
+                    >
+                      {pageNum}
+                    </button>
+                  )
                 )}
 
-                <div className="cmp-meta">
-                  <span>Submitted: {formatDate(c.created_at)}</span>
-                  {c.status === "SOLVED" && c.resolved_at && (
-                    <span style={{ color: "#059669", fontWeight: 600 }}>
-                      ✓ Solved: {formatDate(c.resolved_at)}
-                    </span>
-                  )}
-                </div>
+                <button
+                  type="button"
+                  className="cmp-page-btn"
+                  disabled={safePage >= totalPages}
+                  onClick={() =>
+                    setCurrentPage((p) => Math.min(totalPages, p + 1))
+                  }
+                  aria-label="Next page"
+                >
+                  <ChevronRight size={14} />
+                </button>
               </div>
-            );
-          })
+            </div>
+          </>
         )}
 
         {/* Raise Modal */}

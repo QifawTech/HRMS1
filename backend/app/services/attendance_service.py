@@ -28,6 +28,52 @@ def _fmt_dt(dt):
     return str(dt)
 
 
+def _get_employee_work_mode(employee_id):
+    try:
+        oid = _oid(employee_id)
+        if oid:
+            emp = employees().find_one(
+                {"_id": oid},
+                {"work_mode": 1, "employment_type": 1},
+            )
+            if emp:
+                wm = (emp.get("work_mode") or "").upper()
+                if wm in ("WFH", "OFFICE"):
+                    return wm
+                if (emp.get("employment_type") or "").upper() == "INTERN":
+                    return "WFH"
+    except Exception:
+        pass
+    return "OFFICE"
+
+
+def _is_accidental_wfh_enabled():
+    try:
+        from app.services.settings_service import get_settings
+        s = get_settings() or {}
+        return bool(s.get("allow_wfh_access", False))
+    except Exception:
+        return False
+
+
+def _has_approved_wfh(employee_id, date_str):
+    try:
+        from app.services.wfh_service import has_approved_wfh_on_date
+        return bool(has_approved_wfh_on_date(employee_id, date_str))
+    except Exception:
+        return False
+
+
+def _resolve_attendance_work_mode(employee_id, target_date=None):
+    base_mode = _get_employee_work_mode(employee_id)
+    if base_mode == "WFH":
+        return "WFH"
+    check_date = target_date or _now().date().isoformat()
+    if _is_accidental_wfh_enabled() or _has_approved_wfh(employee_id, check_date):
+        return "ACCIDENTAL_WFH"
+    return "OFFICE"
+
+
 # ============================================
 # Work hours resolver — Shift-aware
 # ============================================
@@ -185,6 +231,7 @@ def get_today_status(employee_id):
         return None
 
     today = _now().date().isoformat()
+    approved_wfh_today = _has_approved_wfh(employee_id, today)
     id_filter = [oid] if oid else []
     if isinstance(employee_id, str):
         id_filter.append(employee_id)
@@ -216,6 +263,7 @@ def get_today_status(employee_id):
             "check_out_2": None,
             "working_hours": 0,
             "status": "NOT_MARKED",
+            "approved_wfh_today": approved_wfh_today,
             "is_late": False,
             "late_minutes": 0,
             "is_early_logout": False,
@@ -235,6 +283,7 @@ def get_today_status(employee_id):
         "check_out_2": _fmt_dt(today_record.get("check_out_2")),
         "working_hours": today_record.get("working_hours", 0),
         "status": today_record.get("status", "PRESENT"),
+        "approved_wfh_today": approved_wfh_today,
         "record_id": str(today_record["_id"]),
         "is_late": today_record.get("is_late", False),
         "late_minutes": today_record.get("late_minutes", 0),
@@ -253,6 +302,7 @@ def check_in(employee_id, is_second_shift=False):
 
     today = _now().date().isoformat()
     now = _now()
+    work_mode = _resolve_attendance_work_mode(employee_id, today)
 
     if is_second_shift:
         record = _find_open_session_2(employee_id)
@@ -261,12 +311,13 @@ def check_in(employee_id, is_second_shift=False):
         
         attendance().update_one(
             {"_id": record["_id"]},
-            {"$set": {"check_in_2": now, "updated_at": now}}
+            {"$set": {"check_in_2": now, "work_mode": work_mode, "updated_at": now}}
         )
         return {
             "record_id": str(record["_id"]),
             "is_late": False,
             "late_minutes": 0,
+            "work_mode": work_mode,
             "shift": 2
         }
 
@@ -289,6 +340,7 @@ def check_in(employee_id, is_second_shift=False):
         "check_out_2": None,
         "working_hours": 0,
         "status": "PRESENT",
+        "work_mode": work_mode,
         "is_late": is_late,
         "late_minutes": late_minutes,
         "is_early_logout": False,
@@ -325,6 +377,7 @@ def check_in(employee_id, is_second_shift=False):
         "record_id": str(result.inserted_id),
         "is_late": is_late,
         "late_minutes": late_minutes,
+        "work_mode": work_mode,
         "shift": 1
     }
 
@@ -589,6 +642,7 @@ def get_attendance_by_date(target_date=None, department_id=None, search=None):
             "employee_code": emp.get("employee_code") or "—",
             "department_name": dept_name,
             "shift_name": shift_name,
+            "work_mode": (att.get("work_mode") if att and att.get("work_mode") else (emp.get("work_mode") or "OFFICE")),
             "date": target_date,
             "check_in": _fmt_dt(att["check_in"]) if att and att.get("check_in") else None,
             "check_out": _fmt_dt(att["check_out"]) if att and att.get("check_out") else None,
@@ -756,6 +810,7 @@ def get_employee_monthly_report(employee_id, year=None, month=None):
             "check_out_2": _fmt_dt(r.get("check_out_2")),
             "working_hours": round(float(r.get("working_hours", 0) or 0), 2),
             "status": r.get("status", "PRESENT"),
+            "work_mode": (r.get("work_mode") or "OFFICE").upper(),
             "is_late": bool(r.get("is_late", False)),
             "late_minutes": r.get("late_minutes", 0) or 0,
             "is_early_logout": bool(r.get("is_early_logout", False)),
@@ -769,4 +824,50 @@ def get_employee_monthly_report(employee_id, year=None, month=None):
     return {
         "records": result_records,
         "summary": summary,
+    }
+
+
+def get_employee_accidental_wfh(employee_id):
+    oid = _oid(employee_id)
+    if not oid and not employee_id:
+        return {"records": [], "total": 0}
+
+    id_filter = []
+    if oid:
+        id_filter.append(oid)
+    if employee_id and str(employee_id) not in [str(x) for x in id_filter]:
+        id_filter.append(str(employee_id))
+
+    records = list(
+        attendance()
+        .find({
+            "employee_id": {"$in": id_filter},
+            "work_mode": "ACCIDENTAL_WFH",
+        })
+        .sort("date", -1)
+    )
+
+    result_records = []
+    for r in records:
+        result_records.append({
+            "_id": str(r["_id"]),
+            "date": r.get("date"),
+            "check_in": _fmt_dt(r.get("check_in")),
+            "check_out": _fmt_dt(r.get("check_out")),
+            "check_in_2": _fmt_dt(r.get("check_in_2")),
+            "check_out_2": _fmt_dt(r.get("check_out_2")),
+            "working_hours": round(float(r.get("working_hours", 0) or 0), 2),
+            "status": r.get("status", "PRESENT"),
+            "work_mode": (r.get("work_mode") or "OFFICE").upper(),
+            "is_late": bool(r.get("is_late", False)),
+            "late_minutes": r.get("late_minutes", 0) or 0,
+            "is_early_logout": bool(r.get("is_early_logout", False)),
+            "early_minutes": r.get("early_minutes", 0) or 0,
+            "early_logout_reason": r.get("early_logout_reason"),
+            "forgotten_logout": bool(r.get("forgotten_logout", False)),
+        })
+
+    return {
+        "records": result_records,
+        "total": len(result_records),
     }

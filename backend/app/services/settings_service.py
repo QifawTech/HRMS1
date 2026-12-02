@@ -42,6 +42,7 @@ DEFAULTS = {
     "company_latitude": 10.794941,
     "company_longitude": 78.680983,
     "allowed_radius_meters": 200,
+    "allow_wfh_access": False,
 }
 
 
@@ -80,6 +81,7 @@ def get_settings():
         "company_latitude": doc.get("company_latitude", DEFAULTS["company_latitude"]),
         "company_longitude": doc.get("company_longitude", DEFAULTS["company_longitude"]),
         "allowed_radius_meters": doc.get("allowed_radius_meters", DEFAULTS["allowed_radius_meters"]),
+        "allow_wfh_access": bool(doc.get("allow_wfh_access", DEFAULTS["allow_wfh_access"])),
     }
 
 
@@ -199,11 +201,18 @@ def update_settings(data, manager_user_id):
     if "allowed_radius_meters" in data:
         try:
             radius = int(data["allowed_radius_meters"])
-            if radius < 10 or radius > 5000:
-                raise ValueError("Radius must be between 10 and 5000 meters")
+            if radius < 10 or radius > 10000:
+                raise ValueError("Radius must be between 10 meters and 100 Km")
             update_fields["allowed_radius_meters"] = radius
         except (ValueError, TypeError):
             raise ValueError("Invalid radius value")
+
+    if "allow_wfh_access" in data:
+        val = data["allow_wfh_access"]
+        if isinstance(val, str):
+            update_fields["allow_wfh_access"] = val.strip().lower() in ("true", "1", "yes", "on")
+        else:
+            update_fields["allow_wfh_access"] = bool(val)
 
     mgr_oid = _oid(manager_user_id)
     mgr_emp = employees().find_one({"user_id": mgr_oid}) if mgr_oid else None

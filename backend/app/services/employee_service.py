@@ -124,6 +124,8 @@ def _enrich_employee(emp, context=None):
                 emp["profile_picture_url"] = None
 
         emp.setdefault("employment_type", "PERMANENT")
+        emp.setdefault("work_mode", "OFFICE")
+        emp.setdefault("intern_category", None)
         return emp
 
     # SLOW PATH — single employee (fallback)
@@ -196,6 +198,8 @@ def _enrich_employee(emp, context=None):
             emp["profile_picture_url"] = None
 
     emp.setdefault("employment_type", "PERMANENT")
+    emp.setdefault("work_mode", "OFFICE")
+    emp.setdefault("intern_category", None)
     return emp
 
 
@@ -413,6 +417,15 @@ def create_employee(data):
         initial_status = "INACTIVE"
 
     employment_type = (data.get("employment_type") or "PERMANENT").upper()
+    work_mode = (data.get("work_mode") or ("WFH" if employment_type == "INTERN" else "OFFICE")).upper()
+    if work_mode not in ("OFFICE", "WFH"):
+        work_mode = "OFFICE"
+
+    intern_category = None
+    if employment_type == "INTERN":
+        raw_cat = (data.get("intern_category") or "STANDARD").upper()
+        intern_category = raw_cat if raw_cat in ("STANDARD", "SPECIFIC") else "STANDARD"
+
     intern_end_date = None
     if employment_type == "INTERN":
         ied = data.get("intern_end_date")
@@ -464,6 +477,8 @@ def create_employee(data):
             "status": initial_status,
             "salary": salary,
             "employment_type": employment_type,
+            "work_mode": work_mode,
+            "intern_category": intern_category,
             "intern_end_date": intern_end_date,
             "confirmation_status": (
                 "PENDING" if employment_type in ("INTERN", "PROBATION") else "N/A"
@@ -596,10 +611,26 @@ def update_employee(emp_id, data):
         else:
             update_fields["end_date"] = None
 
+    effective_type = emp.get("employment_type", "PERMANENT")
     if "employment_type" in data and data["employment_type"]:
-        update_fields["employment_type"] = data["employment_type"].upper()
-        if update_fields["employment_type"] == "INTERN":
+        effective_type = data["employment_type"].upper()
+        update_fields["employment_type"] = effective_type
+        if effective_type == "INTERN":
             update_fields["confirmation_status"] = "PENDING"
+        elif effective_type == "PERMANENT":
+            update_fields["intern_category"] = None
+
+    if "work_mode" in data and data["work_mode"]:
+        wm = data["work_mode"].upper()
+        if wm in ("OFFICE", "WFH"):
+            update_fields["work_mode"] = wm
+
+    if "intern_category" in data:
+        if effective_type == "INTERN" and data["intern_category"]:
+            raw_cat = str(data["intern_category"]).upper()
+            update_fields["intern_category"] = raw_cat if raw_cat in ("STANDARD", "SPECIFIC") else "STANDARD"
+        else:
+            update_fields["intern_category"] = None
 
     if "intern_end_date" in data:
         if data["intern_end_date"]:
@@ -681,6 +712,8 @@ def confirm_employee(employee_id, data):
 
     update = {
         "employment_type": new_type,
+        "work_mode": "OFFICE" if new_type == "PERMANENT" else emp.get("work_mode", "OFFICE"),
+        "intern_category": None if new_type == "PERMANENT" else emp.get("intern_category"),
         "confirmation_status": "CONFIRMED",
         "confirmation_date": confirmation_date,
         "previous_employment_type": emp.get("employment_type", "INTERN"),

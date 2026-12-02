@@ -3,6 +3,9 @@ import api from "./axios";
 // Employee
 export const getTodayStatus = () => api.get("/attendance/today");
 
+export const setWfhMode = (data = {}) =>
+  api.post("/attendance/wfh-mode", data);
+
 // ✅ UPDATED: Added data parameter to pass is_second_shift
 export const checkIn = (data = {}) => 
   api.post("/attendance/check-in", data);

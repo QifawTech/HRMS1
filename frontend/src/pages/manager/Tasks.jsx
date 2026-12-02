@@ -19,8 +19,8 @@ import {
   Send,
   X as XIcon,
   Check,
-  MoreVertical,
-  Target,
+  ChevronLeft,
+  ChevronRight,
 } from "lucide-react";
 import Layout from "../../components/layout/Layout";
 import Modal from "../../components/common/Modal";
@@ -30,6 +30,7 @@ import * as empApi from "../../api/employeeApi";
 import { formatDateTime } from "../../utils/dateUtils";
 
 const FONT = "'Calibri', 'Segoe UI', -apple-system, sans-serif";
+const PAGE_SIZE = 6;
 
 // ============================================
 // Style configs
@@ -107,6 +108,7 @@ const ManagerTasks = () => {
   const [tab, setTab] = useState("");
   const [search, setSearch] = useState("");
   const [filterEmployee, setFilterEmployee] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyForm);
@@ -142,6 +144,10 @@ const ManagerTasks = () => {
   }, [tab, filterEmployee, search]);
 
   useEffect(() => {
+    setCurrentPage(1);
+  }, [tab, filterEmployee, search]);
+
+  useEffect(() => {
     const t = setTimeout(load, 300);
     return () => clearTimeout(t);
   }, [load]);
@@ -153,9 +159,20 @@ const ManagerTasks = () => {
       .catch(() => {});
   }, []);
 
+  const totalPages = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedItems = items.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE
+  );
+
   // Handle ?open=<id>
   useEffect(() => {
     if (openId && items.length > 0) {
+      const idx = items.findIndex((t) => String(t._id) === String(openId));
+      if (idx >= 0) {
+        setCurrentPage(Math.floor(idx / PAGE_SIZE) + 1);
+      }
       setHighlightId(openId);
       setTimeout(() => {
         const el = document.getElementById(`task-${openId}`);
@@ -306,21 +323,152 @@ const ManagerTasks = () => {
 
   return (
     <Layout>
+      <style>{`
+        .mgr-tasks-wrap {
+          width: 100%;
+          padding: 0 20px;
+        }
+        .mgr-tasks-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: flex-start;
+          margin-bottom: 24px;
+          flex-wrap: wrap;
+          gap: 12px;
+        }
+        .mgr-tasks-stats {
+          display: grid;
+          grid-template-columns: repeat(4, 1fr);
+          gap: 12px;
+          margin-bottom: 24px;
+        }
+        .mgr-tasks-filters {
+          display: flex;
+          gap: 10px;
+          margin-bottom: 20px;
+          flex-wrap: wrap;
+        }
+        .mgr-tasks-search {
+          position: relative;
+          flex: 1 1 260px;
+          max-width: 340px;
+        }
+        .mgr-tasks-select {
+          padding: 9px 12px;
+          border: 1px solid #e2e8f0;
+          border-radius: 10px;
+          font-size: 13px;
+          font-family: ${FONT};
+          background: white;
+          outline: none;
+          color: #0f172a;
+          cursor: pointer;
+          min-width: 200px;
+        }
+        .mgr-tasks-pagination {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          margin-top: 20px;
+          padding: 12px 16px;
+          background: #ffffff;
+          border: 1px solid #e2e8f0;
+          border-radius: 12px;
+          flex-wrap: wrap;
+          font-family: ${FONT};
+        }
+        .mgr-tasks-page-btns {
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          flex-wrap: wrap;
+        }
+        .mgr-tasks-page-btn {
+          min-width: 34px;
+          height: 34px;
+          padding: 0 10px;
+          border-radius: 8px;
+          border: 1px solid #e2e8f0;
+          background: #ffffff;
+          color: #334155;
+          font-size: 12.5px;
+          font-weight: 600;
+          cursor: pointer;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-family: ${FONT};
+        }
+        .mgr-tasks-page-btn.active {
+          background: #4f46e5;
+          border-color: #4f46e5;
+          color: #ffffff;
+        }
+        .mgr-tasks-page-btn:disabled {
+          opacity: 0.45;
+          cursor: not-allowed;
+        }
+
+        @media (max-width: 767px) {
+          .mgr-tasks-wrap {
+            padding: 0 12px;
+          }
+          .mgr-tasks-header {
+            align-items: stretch;
+            margin-bottom: 16px;
+          }
+          .mgr-tasks-add-btn {
+            width: 100%;
+            justify-content: center;
+          }
+          .mgr-tasks-stats {
+            grid-template-columns: repeat(2, 1fr);
+            gap: 10px;
+            margin-bottom: 16px;
+          }
+          .mgr-tasks-tabs-bar {
+            display: grid !important;
+            grid-template-columns: repeat(2, 1fr) !important;
+            gap: 6px !important;
+            padding: 6px !important;
+            width: 100% !important;
+          }
+          .mgr-tasks-tab-btn {
+            width: 100%;
+            justify-content: space-between !important;
+            padding: 7px 10px !important;
+            font-size: 12px !important;
+          }
+          .mgr-tasks-filters {
+            flex-direction: column;
+            gap: 8px;
+            margin-bottom: 14px;
+          }
+          .mgr-tasks-search {
+            max-width: 100%;
+            flex: none;
+            width: 100%;
+          }
+          .mgr-tasks-select {
+            width: 100%;
+            min-width: 0;
+          }
+          .mgr-tasks-pagination {
+            justify-content: center;
+            text-align: center;
+            padding: 10px 12px;
+            margin-top: 14px;
+          }
+        }
+      `}</style>
+
       {/* ✅ FIX: Max-width and margin auto ah remove panni, full width ah maathiiruken */}
-      <div style={{ fontFamily: FONT, width: "100%", padding: "0 20px" }}>
+      <div className="mgr-tasks-wrap" style={{ fontFamily: FONT }}>
         {/* ============================================
             Header
             ============================================ */}
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "flex-start",
-            marginBottom: 24,
-            flexWrap: "wrap",
-            gap: 12,
-          }}
-        >
+        <div className="mgr-tasks-header">
           <div>
             <h1
               style={{
@@ -345,6 +493,7 @@ const ManagerTasks = () => {
           </div>
           <button
             onClick={openAdd}
+            className="mgr-tasks-add-btn"
             style={{
               background: "linear-gradient(135deg, #6366f1, #4f46e5)",
               color: "white",
@@ -379,14 +528,7 @@ const ManagerTasks = () => {
         {/* ============================================
             Stats
             ============================================ */}
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(4, 1fr)",
-            gap: 12,
-            marginBottom: 24,
-          }}
-        >
+        <div className="mgr-tasks-stats">
           <StatTile
             label="Total"
             value={stats.total || 0}
@@ -433,6 +575,7 @@ const ManagerTasks = () => {
           }}
         >
           <div
+            className="mgr-tasks-tabs-bar"
             style={{
               display: "flex",
               gap: 2,
@@ -449,6 +592,7 @@ const ManagerTasks = () => {
                 <button
                   key={t.key}
                   onClick={() => setTab(t.key)}
+                  className="mgr-tasks-tab-btn"
                   style={{
                     padding: "7px 16px",
                     fontSize: 13,
@@ -501,21 +645,8 @@ const ManagerTasks = () => {
         {/* ============================================
             Search + Employee filter
             ============================================ */}
-        <div
-          style={{
-            display: "flex",
-            gap: 10,
-            marginBottom: 20,
-            flexWrap: "wrap",
-          }}
-        >
-          <div
-            style={{
-              position: "relative",
-              flex: "1 1 260px",
-              maxWidth: 340,
-            }}
-          >
+        <div className="mgr-tasks-filters">
+          <div className="mgr-tasks-search">
             <Search
               size={15}
               color="#94a3b8"
@@ -559,18 +690,7 @@ const ManagerTasks = () => {
           <select
             value={filterEmployee}
             onChange={(e) => setFilterEmployee(e.target.value)}
-            style={{
-              padding: "9px 12px",
-              border: "1px solid #e2e8f0",
-              borderRadius: 10,
-              fontSize: 13,
-              fontFamily: FONT,
-              background: "white",
-              outline: "none",
-              color: "#0f172a",
-              cursor: "pointer",
-              minWidth: 200,
-            }}
+            className="mgr-tasks-select"
           >
             <option value="">All Employees</option>
             {employees.map((emp) => (
@@ -589,24 +709,75 @@ const ManagerTasks = () => {
         ) : items.length === 0 ? (
           <EmptyState onAdd={openAdd} />
         ) : (
-          <div className="row g-3">
-            {items.map((task) => (
-              <div
-                className="col-12 col-md-6 col-xl-4"
-                key={task._id}
-                id={`task-${task._id}`}
-              >
-                <TaskCard
-                  task={task}
-                  highlighted={highlightId === task._id}
-                  onEdit={openEdit}
-                  onDelete={setConfirmDelete}
-                  onReview={openReview}
-                  onViewHistory={setViewHistory}
-                />
+          <>
+            <div className="row g-3">
+              {paginatedItems.map((task) => (
+                <div
+                  className="col-12 col-md-6 col-xl-4"
+                  key={task._id}
+                  id={`task-${task._id}`}
+                >
+                  <TaskCard
+                    task={task}
+                    highlighted={highlightId === task._id}
+                    onEdit={openEdit}
+                    onDelete={setConfirmDelete}
+                    onReview={openReview}
+                    onViewHistory={setViewHistory}
+                  />
+                </div>
+              ))}
+            </div>
+
+            {/* Pagination */}
+            <div className="mgr-tasks-pagination">
+              <div style={{ fontSize: 12.5, color: "#64748b" }}>
+                Showing{" "}
+                <strong>{(safePage - 1) * PAGE_SIZE + 1}</strong>–
+                <strong>{Math.min(safePage * PAGE_SIZE, items.length)}</strong> of{" "}
+                <strong>{items.length}</strong> tasks
               </div>
-            ))}
-          </div>
+
+              <div className="mgr-tasks-page-btns">
+                <button
+                  type="button"
+                  className="mgr-tasks-page-btn"
+                  disabled={safePage <= 1}
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  aria-label="Previous page"
+                >
+                  <ChevronLeft size={14} />
+                </button>
+
+                {Array.from({ length: totalPages }, (_, idx) => idx + 1).map(
+                  (pageNum) => (
+                    <button
+                      key={pageNum}
+                      type="button"
+                      className={`mgr-tasks-page-btn ${
+                        pageNum === safePage ? "active" : ""
+                      }`}
+                      onClick={() => setCurrentPage(pageNum)}
+                    >
+                      {pageNum}
+                    </button>
+                  )
+                )}
+
+                <button
+                  type="button"
+                  className="mgr-tasks-page-btn"
+                  disabled={safePage >= totalPages}
+                  onClick={() =>
+                    setCurrentPage((p) => Math.min(totalPages, p + 1))
+                  }
+                  aria-label="Next page"
+                >
+                  <ChevronRight size={14} />
+                </button>
+              </div>
+            </div>
+          </>
         )}
       </div>
 

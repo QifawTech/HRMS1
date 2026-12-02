@@ -1,7 +1,16 @@
 import api from "./axios";
 
-export const listShifts = () => api.get("/shifts");
-export const getShift = (id) => api.get(`/shifts/${id}`);
-export const createShift = (data) => api.post("/shifts", data);
-export const updateShift = (id, data) => api.put(`/shifts/${id}`, data);
-export const deleteShift = (id) => api.delete(`/shifts/${id}`);
+export const getShifts = () => api.get("/shifts");
+
+export const applyShiftChange = (payload) =>
+  api.post("/shifts/change-requests", payload);
+
+export const getMyShiftChanges = () => api.get("/shifts/change-requests/my");
+
+export const getAllShiftChanges = (status = "") =>
+  api.get("/shifts/change-requests", {
+    params: status && status !== "All" ? { status } : {},
+  });
+
+export const reviewShiftChange = (reqId, payload) =>
+  api.put(`/shifts/change-requests/${reqId}/review`, payload);
