@@ -63,7 +63,23 @@ jobs:
               . venv/bin/activate
               pip install -r requirements.txt --quiet
             fi
-            pkill -f "[p]ython3.*[r]un\.py" || true
+            python3 - <<'EOF'
+            import glob, os, signal
+            for p in glob.glob("/proc/[0-9]*/cmdline"):
+                pid = int(p.split("/")[2])
+                if pid == os.getpid():
+                    continue
+                try:
+                    with open(f"/proc/{pid}/comm", "r") as f:
+                        comm = f.read().strip()
+                    with open(p, "rb") as f:
+                        cmd = f.read().replace(b"\x00", b" ").decode(errors="ignore")
+                    if comm.startswith("python") and "run.py" in cmd:
+                        os.kill(pid, signal.SIGTERM)
+                        print(f"Stopped old backend PID {pid}")
+                except Exception:
+                    pass
+            EOF
             sleep 2
             nohup python3 -u run.py > app.log 2>&1 < /dev/null &
             for i in 1 2 3 4 5 6; do
