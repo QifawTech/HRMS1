@@ -1,36 +1,36 @@
+import os
 from app import create_app
 from app.config import Config
-import os
-
+from app.db import warmup
 
 app = create_app()
+
+# Warm up DB & ensure indexes once when module loads (safe if DB unreachable)
+try:
+    warmup()
+except Exception as e:
+    print(f"⚠️  Warmup warning: {e}")
 
 
 if __name__ == "__main__":
     port = Config.FLASK_PORT
-    env = os.getenv("FLASK_ENV", "development")
-
-    # ✅ Warmup MongoDB — first request ku munnadi connections ready
-    try:
-        from app.db import warmup
-        warmup()
-    except Exception as e:
-        print(f"⚠️  Warmup failed: {e}")
+    env = (os.getenv("FLASK_ENV") or "development").strip().lower()
 
     if env == "development":
         print(f"🚀 Dev server: http://localhost:{port}")
         app.run(
-            host="0.0.0.0",
+            host=Config.FLASK_HOST,
             port=port,
             debug=True,
             use_reloader=False,   # Windows socket error fix
         )
     else:
+        Config.validate()
         from waitress import serve
         print(f"🚀 Production server started on port: {port} (Ready for ECS/Docker)")
         serve(
             app,
-            host="0.0.0.0",
+            host=Config.FLASK_HOST,
             port=port,
             threads=8,              # ✅ Concurrent requests
             connection_limit=100,   # ✅ Max connections

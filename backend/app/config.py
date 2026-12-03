@@ -3,6 +3,8 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+_DEFAULT_DEV_JWT_SECRET = "dev-only-change-jwt-secret-in-production-min-32-chars"
+
 
 class Config:
     """Application configuration."""
@@ -16,10 +18,7 @@ class Config:
     # ============================================
     # SECURITY — JWT
     # ============================================
-    JWT_SECRET = os.getenv(
-        "JWT_SECRET",
-        "d6825655662b9243318510300bc86ac6c1eabc34d09dc9ef0dd99361d50ec9e06426069a205eca90f90761c9bc5f331a6bffefa3d97cc0ce2fdb26d78a108f99"
-    )
+    JWT_SECRET = os.getenv("JWT_SECRET") or _DEFAULT_DEV_JWT_SECRET
     JWT_EXPIRY_HOURS = int(os.getenv("JWT_EXPIRY_HOURS", 24))
 
     # ============================================
@@ -73,6 +72,9 @@ class Config:
 
         if not cls.JWT_SECRET or len(cls.JWT_SECRET) < 32:
             errors.append("JWT_SECRET must be at least 32 characters")
+
+        if cls.is_production() and cls.JWT_SECRET == _DEFAULT_DEV_JWT_SECRET:
+            errors.append("Set a strong custom JWT_SECRET in production environment")
 
         if cls.JWT_EXPIRY_HOURS < 1 or cls.JWT_EXPIRY_HOURS > 720:
             errors.append("JWT_EXPIRY_HOURS must be between 1 and 720")

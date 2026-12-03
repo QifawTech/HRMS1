@@ -1,4 +1,4 @@
-from pymongo import MongoClient
+from pymongo import MongoClient, ASCENDING, DESCENDING
 from pymongo.errors import PyMongoError
 from app.config import Config
 
@@ -42,18 +42,40 @@ def close_db():
         _db = None
 
 
+def ensure_indexes():
+    """
+    Create indexes for frequently queried fields safely.
+    """
+    try:
+        db = get_db()
+        db["users"].create_index([("email", ASCENDING)], unique=True, background=True)
+        db["employees"].create_index([("employee_code", ASCENDING)], unique=True, background=True)
+        db["employees"].create_index([("user_id", ASCENDING)], background=True)
+        db["employees"].create_index([("status", ASCENDING), ("employment_type", ASCENDING)], background=True)
+        db["employees"].create_index([("department_id", ASCENDING)], background=True)
+        db["attendance"].create_index([("employee_id", ASCENDING), ("date", DESCENDING)], background=True)
+        db["leave_requests"].create_index([("employee_id", ASCENDING), ("status", ASCENDING)], background=True)
+        db["wfh_requests"].create_index([("employee_id", ASCENDING), ("status", ASCENDING)], background=True)
+        db["notifications"].create_index([("employee_id", ASCENDING), ("is_read", ASCENDING)], background=True)
+        db["tasks"].create_index([("assigned_to_id", ASCENDING)], background=True)
+        return True
+    except Exception as e:
+        print(f"⚠️  MongoDB index creation skipped/warning: {e}")
+        return False
+
+
 def warmup():
     """
-    Pre-establish connections at app start.
+    Pre-establish connections at app start and ensure key indexes.
     ✅ Reduces first-request latency.
     """
     try:
         db = get_db()
-        # Warm up major collections
         db["employees"].estimated_document_count()
         db["users"].estimated_document_count()
         db["departments"].estimated_document_count()
         db["attendance"].estimated_document_count()
+        ensure_indexes()
         print("✅ MongoDB connections warmed up")
         return True
     except Exception as e:

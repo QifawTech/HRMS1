@@ -1,42 +1,71 @@
 from flask import Flask, jsonify, send_from_directory
 from flask_cors import CORS
+from werkzeug.utils import safe_join
 from app.config import Config
 import os
+
+
+def _get_allowed_origins():
+    raw = (os.getenv("ALLOWED_ORIGINS") or "").strip()
+    if not raw:
+        return [
+            "http://localhost:3000",
+            "http://127.0.0.1:3000",
+            "http://localhost:5173",
+            "http://127.0.0.1:5173",
+        ]
+    if raw == "*":
+        return "*"
+    return [origin.strip() for origin in raw.split(",") if origin.strip()]
 
 
 def create_app():
     """Flask application factory."""
     app = Flask(__name__)
+    app.config.from_object(Config)
+
+    allowed_origins = _get_allowed_origins()
 
     # ============================================
-    # ✅ CORS — Only specific origins (SAFE)
+    # ✅ CORS — Restricted to configured origins
     # ============================================
-    # Allow CORS from S3 frontend, localhost, and any origin
     CORS(
         app,
-        resources={r"/*": {"origins": "*"}},
+        resources={r"/*": {"origins": allowed_origins}},
         supports_credentials=False,
         allow_headers=["Content-Type", "Authorization"],
         methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     )
 
-    app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024
+    app.config["MAX_CONTENT_LENGTH"] = int(
+        os.getenv("MAX_CONTENT_LENGTH_BYTES", 20 * 1024 * 1024)
+    )
 
     # ============================================
-    # Serve uploaded files
+    # Serve uploaded files safely
     # ============================================
     BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    UPLOAD_DIR = os.path.join(BASE_DIR, "uploads")
+    UPLOAD_DIR = os.path.abspath(os.path.join(BASE_DIR, "uploads"))
 
     @app.route("/uploads/<path:filepath>")
     def serve_upload(filepath):
-        if ".." in filepath or filepath.startswith("/"):
+        if ".." in filepath or filepath.startswith("/") or filepath.startswith("\\"):
             return jsonify({"error": "Invalid path"}), 400
 
-        try:
-            return send_from_directory(UPLOAD_DIR, filepath)
-        except Exception as e:
-            return jsonify({"error": f"File not found: {filepath}"}), 404
+        target_path = safe_join(UPLOAD_DIR, filepath)
+        if not target_path:
+            return jsonify({"error": "Invalid path"}), 400
+
+        real_target = os.path.abspath(target_path)
+        if not real_target.startswith(UPLOAD_DIR + os.sep):
+            return jsonify({"error": "Access denied"}), 403
+
+        if not os.path.isfile(real_target):
+            return jsonify({"error": "File not found"}), 404
+
+        rel_dir = os.path.dirname(filepath)
+        filename = os.path.basename(filepath)
+        return send_from_directory(os.path.join(UPLOAD_DIR, rel_dir), filename)
 
     # ============================================
     # Import blueprints

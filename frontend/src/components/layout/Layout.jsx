@@ -1,28 +1,49 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import Navbar from "./Navbar";
 import Sidebar from "./Sidebar";
 import { useAuth } from "../../hooks/useAuth";
 
+const DESKTOP_BREAKPOINT = 992;
+
 const Layout = ({ children }) => {
   const { role } = useAuth();
-  const [sidebarOpen, setSidebarOpen] = useState(window.innerWidth > 992);
+  const [sidebarOpen, setSidebarOpen] = useState(
+    () => typeof window !== "undefined" && window.innerWidth > DESKTOP_BREAKPOINT
+  );
 
-  // Auto close on mobile, auto open on desktop
   useEffect(() => {
+    let wasDesktop =
+      typeof window !== "undefined" && window.innerWidth > DESKTOP_BREAKPOINT;
+
     const handleResize = () => {
-      setSidebarOpen(window.innerWidth > 992);
+      const isDesktop = window.innerWidth > DESKTOP_BREAKPOINT;
+      if (isDesktop !== wasDesktop) {
+        wasDesktop = isDesktop;
+        setSidebarOpen(isDesktop);
+      }
     };
+
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
-  const closeSidebarOnMobile = () => {
-    if (window.innerWidth <= 992) setSidebarOpen(false);
-  };
+  const toggleSidebar = useCallback(() => {
+    setSidebarOpen((prev) => !prev);
+  }, []);
+
+  const closeSidebarOnMobile = useCallback(() => {
+    if (typeof window !== "undefined" && window.innerWidth <= DESKTOP_BREAKPOINT) {
+      setSidebarOpen(false);
+    }
+  }, []);
+
+  const closeOverlay = useCallback(() => {
+    setSidebarOpen(false);
+  }, []);
 
   return (
     <div style={{ minHeight: "100vh", backgroundColor: "var(--bg)" }}>
-      <Navbar onToggleSidebar={() => setSidebarOpen((s) => !s)} />
+      <Navbar onToggleSidebar={toggleSidebar} />
 
       <div className="erp-layout">
         <Sidebar
@@ -35,7 +56,7 @@ const Layout = ({ children }) => {
         {sidebarOpen && (
           <div
             className="erp-sidebar-overlay"
-            onClick={() => setSidebarOpen(false)}
+            onClick={closeOverlay}
           />
         )}
 
