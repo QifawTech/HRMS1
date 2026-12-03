@@ -18,7 +18,8 @@ export const listEmployees = (
   return api.get("/employees", { params });
 };
 
-export const getNextCode = () => api.get("/employees/next-code");
+export const getNextCode = (employmentType = "PERMANENT") =>
+  api.get("/employees/next-code", { params: { employment_type: employmentType } });
 
 export const getEmployee = (id) => api.get(`/employees/${id}`);
 

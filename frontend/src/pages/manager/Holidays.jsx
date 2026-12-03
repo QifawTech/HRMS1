@@ -9,7 +9,6 @@ import {
   Flag,
   Star,
   Briefcase,
-  CheckCircle2,
 } from "lucide-react";
 import Layout from "../../components/layout/Layout";
 import Toast from "../../components/common/Toast";
@@ -125,7 +124,6 @@ const ManagerHolidays = () => {
           const created = seedRes.data?.created || 0;
 
           if (created > 0) {
-            // Reload after seeding
             const reloadRes = await holidayApi.listHolidays(selectedYear);
             holidaysData = Array.isArray(reloadRes.data)
               ? reloadRes.data
@@ -137,7 +135,6 @@ const ManagerHolidays = () => {
           }
         } catch (seedErr) {
           console.error("Auto-seed failed:", seedErr);
-          // Silent fail — not critical
         } finally {
           setAutoSeeding(false);
         }
@@ -248,7 +245,6 @@ const ManagerHolidays = () => {
   return (
     <Layout>
       <style>{`
-
         .hol-page,
         .hol-page * {
           font-family: ${FONT};
@@ -257,13 +253,11 @@ const ManagerHolidays = () => {
           box-sizing: border-box;
         }
 
-        /* ✅ FIX: Max-width and auto margin ah remove panni, full width ah maathiiruken */
         .hol-page {
           width: 100%;
-          padding: 0 20px; /* Konjam left/right padding kudukkirom */
+          padding: 0 20px;
         }
 
-        /* ✅ FIX: Header row ku mela extra gap varaama irukka */
         .hol-header-row {
           display: flex;
           justify-content: space-between;
@@ -315,7 +309,6 @@ const ManagerHolidays = () => {
           box-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
         }
 
-        /* ===== Table (desktop) ===== */
         .hol-table {
           width: 100%;
           border-collapse: collapse;
@@ -380,7 +373,6 @@ const ManagerHolidays = () => {
           opacity: 0.85;
         }
 
-        /* ===== Mobile cards ===== */
         .hol-card-list {
           display: flex;
           flex-direction: column;
@@ -418,7 +410,7 @@ const ManagerHolidays = () => {
           display: flex;
           justify-content: space-between;
           padding: 6px 0;
-          font-size: 12.5px;
+          font-size: 12.5;
           border-top: 1px dashed #f1f5f9;
         }
 
@@ -450,7 +442,6 @@ const ManagerHolidays = () => {
           padding: 8px;
         }
 
-        /* ===== Modal ===== */
         .hol-modal-backdrop {
           position: fixed;
           inset: 0;
@@ -473,7 +464,6 @@ const ManagerHolidays = () => {
           overflow-y: auto;
         }
 
-        /* ===== Loading state ===== */
         .hol-loading {
           text-align: center;
           padding: 60px 20px;
@@ -490,18 +480,31 @@ const ManagerHolidays = () => {
           display: inline-block;
         }
 
-        /* ===== Responsive ===== */
         @media (min-width: 768px) {
           .hol-card-list { display: none; }
         }
 
         @media (max-width: 767px) {
+          .hol-page { padding: 0 12px; }
           .hol-table-wrapper { display: none; }
           .hol-page .erp-page-title { font-size: 22px; }
           .hol-page .erp-page-subtitle { font-size: 12.5px; }
-          .hol-header-controls { width: 100%; }
-          .hol-header-controls .erp-btn { flex: 1; justify-content: center; }
-          .hol-year-select { flex: 1; }
+          .hol-header-controls {
+            width: 100%;
+            gap: 6px;
+          }
+          .hol-header-controls .erp-btn {
+            flex: 1;
+            justify-content: center;
+            white-space: nowrap;
+            padding: 9px 10px;
+            font-size: 12px;
+          }
+          .hol-year-select {
+            flex: 0 0 auto;
+            padding: 9px 10px;
+            font-size: 12.5px;
+          }
           .hol-card { padding: 14px; }
           .hol-stats-row { gap: 8px; }
           .hol-modal { padding: 20px; border-radius: 12px; }

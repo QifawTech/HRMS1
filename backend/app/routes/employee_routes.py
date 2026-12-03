@@ -37,13 +37,12 @@ def list_employees():
         limit=limit,
     )), 200
 
-
 @employee_bp.route("/next-code", methods=["GET"])
 @token_required
 @role_required("MANAGER")
-def next_code():
-    return jsonify({"employee_code": svc.generate_employee_code()}), 200
-
+def next_employee_code():
+    emp_type = (request.args.get("employment_type") or "PERMANENT").strip().upper()
+    return jsonify({"employee_code": svc.generate_employee_code(emp_type)}), 200
 
 # ============================================
 # Professional Tax Auto-Calculation

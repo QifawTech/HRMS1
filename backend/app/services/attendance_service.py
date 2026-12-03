@@ -238,7 +238,7 @@ def get_today_status(employee_id):
 
     today_record = attendance().find_one({"employee_id": {"$in": id_filter}, "date": today})
     open_session = _find_open_session(employee_id)
-    
+
     # Build open_session info for frontend
     open_session_info = None
     if open_session:
@@ -308,7 +308,7 @@ def check_in(employee_id, is_second_shift=False):
         record = _find_open_session_2(employee_id)
         if not record:
             raise ValueError("Cannot check-in for 2nd shift right now.")
-        
+
         attendance().update_one(
             {"_id": record["_id"]},
             {"$set": {"check_in_2": now, "work_mode": work_mode, "updated_at": now}}
@@ -406,7 +406,7 @@ def check_out(employee_id, early_reason=None, is_second_shift=False):
         hours_2 = round(delta2.total_seconds() / 3600, 2)
 
         total_hours = round(record.get("working_hours", 0) + hours_2, 2)
-        
+
         update_data = {
             "check_out_2": now,
             "working_hours": total_hours,
@@ -415,7 +415,7 @@ def check_out(employee_id, early_reason=None, is_second_shift=False):
         }
 
         attendance().update_one({"_id": record["_id"]}, {"$set": update_data})
-        
+
         is_early_2, early_minutes_2 = _compute_early(now, employee_id, record["date"], shift_part=2)
         if is_early_2:
             emp = employees().find_one({"_id": oid})
@@ -600,9 +600,19 @@ def get_attendance_by_date(target_date=None, department_id=None, search=None):
             dept_name = d["name"] if d else None
 
         shift_name = None
+        shift_start = None
+        shift_end = None
         if emp.get("shift_id"):
             sh = shifts().find_one({"_id": emp["shift_id"]})
-            shift_name = sh["name"] if sh else None
+            if sh:
+                shift_name = sh.get("name")
+                shift_start = sh.get("start_time")
+                shift_end = sh.get("end_time")
+
+        if not shift_start or not shift_end:
+            sh_h, sh_m, eh_h, eh_m, _ = _get_work_hours(emp_id)
+            shift_start = f"{sh_h:02d}:{sh_m:02d}"
+            shift_end = f"{eh_h:02d}:{eh_m:02d}"
 
         # Check status considering split shift
         is_working = False
@@ -641,7 +651,9 @@ def get_attendance_by_date(target_date=None, department_id=None, search=None):
             "employee_name": f"{emp.get('first_name', '')} {emp.get('last_name', '')}".strip() or "Employee",
             "employee_code": emp.get("employee_code") or "—",
             "department_name": dept_name,
-            "shift_name": shift_name,
+            "shift_name": shift_name or "Default Shift",
+            "shift_start": shift_start,
+            "shift_end": shift_end,
             "work_mode": (att.get("work_mode") if att and att.get("work_mode") else (emp.get("work_mode") or "OFFICE")),
             "date": target_date,
             "check_in": _fmt_dt(att["check_in"]) if att and att.get("check_in") else None,
@@ -871,3 +883,193 @@ def get_employee_accidental_wfh(employee_id):
         "records": result_records,
         "total": len(result_records),
     }
+
+
+# ============================================
+# MANAGER MANUAL EDIT (Auto Recalculate Hours)
+# ============================================
+
+def _parse_time_on_date(date_str, time_val, tzinfo=None):
+    """Parse 'HH:MM', 'HH:MM:SS', or ISO string onto target date_str."""
+    if not time_val:
+        return None
+    val = str(time_val).strip()
+    if not val:
+        return None
+
+    # Full ISO datetime string
+    if "T" in val:
+        dt = datetime.fromisoformat(val.replace("Z", "+00:00"))
+        if tzinfo and dt.tzinfo is None:
+            dt = dt.replace(tzinfo=tzinfo)
+        return dt
+
+    # 'HH:MM' or 'HH:MM:SS'
+    parts = val.split(":")
+    if len(parts) < 2:
+        raise ValueError(f"Invalid time format: {val}. Use HH:MM")
+    h, m = int(parts[0]), int(parts[1])
+    s = int(parts[2]) if len(parts) > 2 else 0
+    d = date.fromisoformat(date_str)
+    dt = datetime(d.year, d.month, d.day, h, m, s)
+    if tzinfo is not None:
+        dt = dt.replace(tzinfo=tzinfo)
+    return dt
+
+
+def manual_edit_attendance(employee_id, data, editor=None):
+    """
+    Manager edits an employee's Check-In / Check-Out time for a specific date.
+    Automatically recalculates working_hours, late/early flags, and status.
+    """
+    oid = _oid(employee_id)
+    if not oid:
+        raise ValueError("Invalid employee ID")
+
+    target_date = (data.get("date") or "").strip()
+    if not target_date:
+        raise ValueError("Date is required (YYYY-MM-DD)")
+
+    now = _now()
+    tzinfo = now.tzinfo
+
+    id_filter = [oid, str(employee_id)]
+    existing = attendance().find_one({
+        "employee_id": {"$in": id_filter},
+        "date": target_date,
+    })
+
+    # Resolve check_in / check_out (keep existing if key not sent)
+    if "check_in" in data:
+        cin = _parse_time_on_date(target_date, data.get("check_in"), tzinfo)
+    else:
+        cin = existing.get("check_in") if existing else None
+
+    if "check_out" in data:
+        cout = _parse_time_on_date(target_date, data.get("check_out"), tzinfo)
+    else:
+        cout = existing.get("check_out") if existing else None
+
+    if "check_in_2" in data:
+        cin2 = _parse_time_on_date(target_date, data.get("check_in_2"), tzinfo)
+    else:
+        cin2 = existing.get("check_in_2") if existing else None
+
+    if "check_out_2" in data:
+        cout2 = _parse_time_on_date(target_date, data.get("check_out_2"), tzinfo)
+    else:
+        cout2 = existing.get("check_out_2") if existing else None
+
+    # Normalize tzinfo if existing datetime was stored naive/aware
+    def _align_tz(dt_obj):
+        if not dt_obj:
+            return None
+        if isinstance(dt_obj, str):
+            dt_obj = datetime.fromisoformat(dt_obj.replace("Z", "+00:00"))
+        if tzinfo is not None and dt_obj.tzinfo is None:
+            return dt_obj.replace(tzinfo=tzinfo)
+        if tzinfo is None and dt_obj.tzinfo is not None:
+            return dt_obj.replace(tzinfo=None)
+        return dt_obj
+
+    cin = _align_tz(cin)
+    cout = _align_tz(cout)
+    cin2 = _align_tz(cin2)
+    cout2 = _align_tz(cout2)
+
+    # Night shift support: if checkout time is earlier than checkin, move checkout to next day
+    if cin and cout and cout < cin:
+        cout = cout + timedelta(days=1)
+    if cin2 and cout2 and cout2 < cin2:
+        cout2 = cout2 + timedelta(days=1)
+
+    # Recalculate working hours
+    hours_1 = round((cout - cin).total_seconds() / 3600.0, 2) if (cin and cout) else 0.0
+    hours_2 = round((cout2 - cin2).total_seconds() / 3600.0, 2) if (cin2 and cout2) else 0.0
+    total_hours = round(max(0.0, hours_1) + max(0.0, hours_2), 2)
+
+    # Recalculate late & early flags
+    is_late, late_minutes = _compute_late(cin, employee_id) if cin else (False, 0)
+    is_early, early_minutes = (
+        _compute_early(cout, employee_id, target_date, shift_part=1)
+        if cout else (False, 0)
+    )
+
+    # Determine status
+    if (cin and not cout) or (cin2 and not cout2):
+        status = "WORKING"
+    elif total_hours >= 4:
+        status = "PRESENT"
+    elif total_hours > 0:
+        status = "HALF_DAY"
+    elif cin:
+        status = "PRESENT"
+    else:
+        status = "ABSENT"
+
+    editor_name = ""
+    if isinstance(editor, dict):
+        editor_name = (
+            f"{editor.get('first_name', '')} {editor.get('last_name', '')}".strip()
+            or editor.get("name")
+            or editor.get("email")
+            or "Manager"
+        )
+
+    notes = (data.get("notes") or "").strip()
+
+    update_fields = {
+        "check_in": cin,
+        "check_out": cout,
+        "check_in_2": cin2,
+        "check_out_2": cout2,
+        "working_hours": total_hours,
+        "status": status,
+        "is_late": is_late,
+        "late_minutes": late_minutes,
+        "is_early_logout": is_early,
+        "early_minutes": early_minutes,
+        "forgotten_logout": False,
+        "manually_edited": True,
+        "edited_by": editor_name,
+        "edited_at": now,
+        "updated_at": now,
+    }
+    if notes:
+        update_fields["notes"] = notes
+
+    if existing:
+        attendance().update_one({"_id": existing["_id"]}, {"$set": update_fields})
+        record_id = existing["_id"]
+    else:
+        work_mode = _resolve_attendance_work_mode(employee_id, target_date)
+        doc = {
+            "employee_id": oid,
+            "date": target_date,
+            "work_mode": work_mode,
+            "early_logout_reason": None,
+            "early_logout_submitted_at": None,
+            "notes": notes,
+            "created_at": now,
+            **update_fields,
+        }
+        res = attendance().insert_one(doc)
+        record_id = res.inserted_id
+
+    # Notify employee about attendance correction
+    try:
+        emp = employees().find_one({"_id": oid}, {"user_id": 1})
+        if emp and emp.get("user_id"):
+            create_notification(
+                user_id=emp["user_id"],
+                title="Attendance Updated",
+                message=f"Your attendance for {target_date} was updated by {editor_name}. Working hours: {total_hours}h.",
+                notif_type="ATTENDANCE_EDITED",
+                link="/employee/attendance",
+                related_id=record_id,
+            )
+    except Exception:
+        pass
+
+    updated_doc = attendance().find_one({"_id": record_id})
+    return serialize(updated_doc)

@@ -15,6 +15,7 @@ import {
   AlertTriangle,
   Eye,
   Trash2,
+  Mail,
 } from "lucide-react";
 import Layout from "../../components/layout/Layout";
 import Modal from "../../components/common/Modal";
@@ -27,6 +28,14 @@ import { formatDateTime, formatDate } from "../../utils/dateUtils";
 
 const FONT = "'Inter', 'Segoe UI', -apple-system, sans-serif";
 const SHIFT_REQUESTS_STORAGE_KEY = "erp_shift_change_requests";
+const OTHER_REQUESTS_STORAGE_KEY = "erp_other_requests";
+
+const HOURS_12 = Array.from({ length: 12 }, (_, i) =>
+  String(i + 1).padStart(2, "0")
+);
+const MINUTES_60 = Array.from({ length: 60 }, (_, i) =>
+  String(i).padStart(2, "0")
+);
 
 const formatShortDate = (iso) => {
   if (!iso) return "—";
@@ -67,6 +76,87 @@ const formatTimeTo12Hour = (rawTime) => {
   }
 
   return trimmed;
+};
+
+// Custom 12-Hour Picker (displays HH : MM AM/PM, stores/emits "HH:MM" 24h)
+const Time12Input = ({ value, onChange }) => {
+  const parse24 = (val) => {
+    if (!val || !val.includes(":")) {
+      return { hour: "", minute: "", period: "AM" };
+    }
+    const [hStr, mStr] = val.split(":");
+    const h24 = parseInt(hStr, 10);
+    const min = String(parseInt(mStr, 10) || 0).padStart(2, "0");
+    if (Number.isNaN(h24)) return { hour: "", minute: "", period: "AM" };
+    const period = h24 >= 12 ? "PM" : "AM";
+    const h12 = h24 % 12 || 12;
+    return { hour: String(h12).padStart(2, "0"), minute: min, period };
+  };
+
+  const { hour, minute, period } = parse24(value);
+
+  const emit = (nextHour, nextMin, nextPeriod) => {
+    if (!nextHour) {
+      onChange("");
+      return;
+    }
+    let h = parseInt(nextHour, 10) % 12;
+    if (nextPeriod === "PM") h += 12;
+    const m = nextMin || "00";
+    onChange(`${String(h).padStart(2, "0")}:${m}`);
+  };
+
+  return (
+    <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+      <select
+        className="erp-input"
+        style={{ padding: "8px 6px", fontSize: 13, fontWeight: 600 }}
+        value={hour}
+        onChange={(e) => emit(e.target.value, minute || "00", period)}
+      >
+        <option value="">HH</option>
+        {HOURS_12.map((h) => (
+          <option key={h} value={h}>
+            {h}
+          </option>
+        ))}
+      </select>
+
+      <span style={{ fontWeight: 700, color: "#64748b" }}>:</span>
+
+      <select
+        className="erp-input"
+        style={{ padding: "8px 6px", fontSize: 13, fontWeight: 600 }}
+        value={minute}
+        disabled={!hour}
+        onChange={(e) => emit(hour, e.target.value, period)}
+      >
+        <option value="">MM</option>
+        {MINUTES_60.map((m) => (
+          <option key={m} value={m}>
+            {m}
+          </option>
+        ))}
+      </select>
+
+      <select
+        className="erp-input"
+        style={{
+          padding: "8px 6px",
+          fontSize: 12.5,
+          fontWeight: 700,
+          color: "#4f46e5",
+          minWidth: 66,
+        }}
+        value={period}
+        disabled={!hour}
+        onChange={(e) => emit(hour, minute || "00", e.target.value)}
+      >
+        <option value="AM">AM</option>
+        <option value="PM">PM</option>
+      </select>
+    </div>
+  );
 };
 
 const leaveStatusBadge = (status) => {
@@ -284,7 +374,6 @@ const LeaveRequestSection = ({ setParentToast }) => {
         </button>
       </div>
 
-      {/* FY Info Banner */}
       {fyInfo && (
         <div
           style={{
@@ -305,7 +394,6 @@ const LeaveRequestSection = ({ setParentToast }) => {
         </div>
       )}
 
-      {/* Stats • Only CL + SL */}
       {stats.length > 0 && (
         <div className="row g-3 mb-3">
           {stats.map((s) => {
@@ -411,7 +499,6 @@ const LeaveRequestSection = ({ setParentToast }) => {
         </div>
       )}
 
-      {/* Status Tabs */}
       {leaves.length > 0 && (
         <div className="erp-card mb-3" style={{ padding: 6 }}>
           <div className="d-flex gap-1 flex-wrap emp-leave-tabs">
@@ -457,7 +544,6 @@ const LeaveRequestSection = ({ setParentToast }) => {
         </div>
       )}
 
-      {/* Leave Requests */}
       {loading ? (
         <div
           className="erp-card text-center py-5"
@@ -491,7 +577,6 @@ const LeaveRequestSection = ({ setParentToast }) => {
         </div>
       ) : (
         <>
-          {/* Desktop Table */}
           <div
             className="erp-card d-none d-md-block"
             style={{ padding: 0, overflow: "hidden" }}
@@ -663,7 +748,6 @@ const LeaveRequestSection = ({ setParentToast }) => {
             </div>
           </div>
 
-          {/* Mobile Cards */}
           <div className="d-md-none">
             {filteredLeaves.map((l) => (
               <div
@@ -767,7 +851,6 @@ const LeaveRequestSection = ({ setParentToast }) => {
         </>
       )}
 
-      {/* Professional Leave Request Details Modal */}
       <Modal
         open={!!viewTarget}
         onClose={() => setViewTarget(null)}
@@ -901,7 +984,6 @@ const LeaveRequestSection = ({ setParentToast }) => {
         )}
       </Modal>
 
-      {/* Apply Modal */}
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
@@ -1085,7 +1167,6 @@ const LeaveRequestSection = ({ setParentToast }) => {
         </div>
       </Modal>
 
-      {/* Cancel Confirm */}
       <Modal
         open={!!cancelTarget}
         onClose={() => setCancelTarget(null)}
@@ -1224,12 +1305,9 @@ const loadShiftChangeHistoryFromApiOrStorage = async () => {
     try {
       const res = await shiftApiModule.getMyShiftChanges();
       const apiList = Array.isArray(res?.data) ? res.data : [];
-      if (apiList.length > 0) {
-        try {
-          localStorage.setItem(SHIFT_REQUESTS_STORAGE_KEY, JSON.stringify(apiList));
-        } catch {}
-        return apiList;
-      }
+      try {
+        localStorage.setItem(SHIFT_REQUESTS_STORAGE_KEY, JSON.stringify(apiList));
+      } catch {}
       return apiList;
     } catch {}
   }
@@ -1259,6 +1337,53 @@ const persistShiftChangeRequestLocal = (payload) => {
   }
 };
 
+const readOtherRequestsLocal = () => {
+  try {
+    const raw = localStorage.getItem(OTHER_REQUESTS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const loadOtherHistoryFromApiOrStorage = async () => {
+  const localList = readOtherRequestsLocal();
+  if (typeof shiftApiModule.getMyOtherRequests === "function") {
+    try {
+      const res = await shiftApiModule.getMyOtherRequests();
+      const apiList = Array.isArray(res?.data) ? res.data : [];
+      try {
+        localStorage.setItem(OTHER_REQUESTS_STORAGE_KEY, JSON.stringify(apiList));
+      } catch {}
+      return apiList;
+    } catch {}
+  }
+  return localList;
+};
+
+const persistOtherRequestLocal = (payload) => {
+  try {
+    const safeList = readOtherRequestsLocal();
+    const newItem = {
+      _id: `other_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      employee_name: payload.employee_name || "Employee",
+      employee_code: payload.employee_code || "",
+      department_name: payload.department_name || "",
+      subject: payload.subject,
+      details: payload.details,
+      status: "Pending",
+      created_at: new Date().toISOString(),
+    };
+    const nextList = [newItem, ...safeList];
+    localStorage.setItem(OTHER_REQUESTS_STORAGE_KEY, JSON.stringify(nextList));
+    window.dispatchEvent(new Event("otherRequestsUpdated"));
+    return nextList;
+  } catch {
+    return readOtherRequestsLocal();
+  }
+};
+
 const EmployeeRequests = () => {
   const { user } = useAuth();
   const todayStr = new Date().toISOString().split("T")[0];
@@ -1273,7 +1398,6 @@ const EmployeeRequests = () => {
   const [endDate, setEndDate] = useState(todayStr);
   const [reason, setReason] = useState("");
 
-  // Shift Change dropdown options + state + history
   const [shiftOptions, setShiftOptions] = useState([]);
   const [shiftsLoading, setShiftsLoading] = useState(false);
   const [shiftHistory, setShiftHistory] = useState(() =>
@@ -1285,7 +1409,20 @@ const EmployeeRequests = () => {
     reason: "",
   });
 
-  // Others local draft state
+  // Punch In/Out (Missed Punch) state + history
+  const [punchHistory, setPunchHistory] = useState([]);
+  const [punchForm, setPunchForm] = useState({
+    date: todayStr,
+    punch_type: "CHECK_OUT",
+    requested_time: "17:30",
+    requested_check_in: "09:30",
+    requested_check_out: "17:30",
+    reason: "",
+  });
+
+  const [otherHistory, setOtherHistory] = useState(() =>
+    readOtherRequestsLocal()
+  );
   const [otherForm, setOtherForm] = useState({
     subject: "",
     details: "",
@@ -1333,22 +1470,55 @@ const EmployeeRequests = () => {
     setShiftHistory(list);
   }, []);
 
+  const syncPunchHistory = useCallback(async () => {
+    if (typeof shiftApiModule.getMyPunchRequests === "function") {
+      try {
+        const res = await shiftApiModule.getMyPunchRequests();
+        setPunchHistory(Array.isArray(res?.data) ? res.data : []);
+      } catch {}
+    }
+  }, []);
+
+  const syncOtherHistory = useCallback(async () => {
+    const list = await loadOtherHistoryFromApiOrStorage();
+    setOtherHistory(list);
+  }, []);
+
   useEffect(() => {
     loadRequests();
   }, [loadRequests]);
 
   useEffect(() => {
     syncShiftHistory();
-    const handleLocalSync = () => setShiftHistory(readShiftChangeHistoryLocal());
+    const handleLocalSync = () => syncShiftHistory();
     window.addEventListener("shiftChangeRequestsUpdated", handleLocalSync);
     window.addEventListener("storage", syncShiftHistory);
-    const interval = setInterval(syncShiftHistory, 10000);
+    const interval = setInterval(syncShiftHistory, 5000);
     return () => {
       window.removeEventListener("shiftChangeRequestsUpdated", handleLocalSync);
       window.removeEventListener("storage", syncShiftHistory);
       clearInterval(interval);
     };
   }, [syncShiftHistory]);
+
+  useEffect(() => {
+    syncPunchHistory();
+    const interval = setInterval(syncPunchHistory, 5000);
+    return () => clearInterval(interval);
+  }, [syncPunchHistory]);
+
+  useEffect(() => {
+    syncOtherHistory();
+    const handleOtherSync = () => syncOtherHistory();
+    window.addEventListener("otherRequestsUpdated", handleOtherSync);
+    window.addEventListener("storage", syncOtherHistory);
+    const interval = setInterval(syncOtherHistory, 5000);
+    return () => {
+      window.removeEventListener("otherRequestsUpdated", handleOtherSync);
+      window.removeEventListener("storage", syncOtherHistory);
+      clearInterval(interval);
+    };
+  }, [syncOtherHistory]);
 
   useEffect(() => {
     loadShifts();
@@ -1367,8 +1537,12 @@ const EmployeeRequests = () => {
     if (activeCategory === "shift") {
       loadShifts();
       syncShiftHistory();
+    } else if (activeCategory === "punch") {
+      syncPunchHistory();
+    } else if (activeCategory === "others") {
+      syncOtherHistory();
     }
-  }, [activeCategory, loadShifts, syncShiftHistory]);
+  }, [activeCategory, loadShifts, syncShiftHistory, syncPunchHistory, syncOtherHistory]);
 
   const handleStartDateChange = (val) => {
     setStartDate(val);
@@ -1493,7 +1667,66 @@ const EmployeeRequests = () => {
     }
   };
 
-  const handleOtherSubmit = (e) => {
+  const handlePunchSubmit = async (e) => {
+    e.preventDefault();
+    if (!punchForm.date) {
+      setToast({ message: "Please select date", type: "error" });
+      return;
+    }
+    if (punchForm.reason.trim().length < 5) {
+      setToast({
+        message: "Please enter a valid reason (min 5 characters)",
+        type: "error",
+      });
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await shiftApiModule.applyPunchRequest({
+        date: punchForm.date,
+        punch_type: punchForm.punch_type,
+        requested_time: punchForm.requested_time,
+        requested_check_in: punchForm.requested_check_in,
+        requested_check_out: punchForm.requested_check_out,
+        reason: punchForm.reason.trim(),
+      });
+      await syncPunchHistory();
+      setToast({
+        message: "Punch regularization request submitted!",
+        type: "success",
+      });
+      setPunchForm((prev) => ({ ...prev, reason: "" }));
+    } catch (err) {
+      setToast({
+        message: err?.response?.data?.error || "Failed to submit punch request",
+        type: "error",
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleRaisePunchMail = () => {
+    const fullName =
+      `${user?.first_name || ""} ${user?.last_name || ""}`.trim() ||
+      user?.name ||
+      "Employee";
+    const timeSummary =
+      punchForm.punch_type === "BOTH"
+        ? `Check-In: ${formatTimeTo12Hour(punchForm.requested_check_in)} | Check-Out: ${formatTimeTo12Hour(punchForm.requested_check_out)}`
+        : `${punchForm.punch_type === "CHECK_IN" ? "Check-In" : "Check-Out"}: ${formatTimeTo12Hour(punchForm.requested_time)}`;
+
+    const subject = encodeURIComponent(
+      `Missed Punch Regularization - ${fullName} (${punchForm.date})`
+    );
+    const body = encodeURIComponent(
+      `Hi Admin/Manager,\n\nI missed my punch on ${punchForm.date}.\nType: ${punchForm.punch_type.replace("_", " ")}\nTime: ${timeSummary}\nReason: ${punchForm.reason || "Forgot to punch"}\n\nPlease update my attendance.\n\nThanks,\n${fullName}`
+    );
+    window.location.href = `mailto:?subject=${subject}&body=${body}`;
+  };
+
+  const handleOtherSubmit = async (e) => {
     e.preventDefault();
     if (!otherForm.subject.trim() || otherForm.details.trim().length < 5) {
       setToast({
@@ -1502,11 +1735,40 @@ const EmployeeRequests = () => {
       });
       return;
     }
-    setToast({
-      message: "Request noted (backend integration pending).",
-      type: "success",
-    });
-    setOtherForm({ subject: "", details: "" });
+    const fullName =
+      `${user?.first_name || ""} ${user?.last_name || ""}`.trim() ||
+      user?.name ||
+      "Employee";
+    const payload = {
+      employee_name: fullName,
+      employee_code: user?.employee_code || user?.emp_code || "",
+      department_name: user?.department_name || user?.department || "",
+      subject: otherForm.subject.trim(),
+      details: otherForm.details.trim(),
+    };
+
+    setSubmitting(true);
+    try {
+      if (typeof shiftApiModule.applyOtherRequest === "function") {
+        await shiftApiModule.applyOtherRequest(payload);
+        await syncOtherHistory();
+      } else {
+        const nextList = persistOtherRequestLocal(payload);
+        setOtherHistory(nextList);
+      }
+      setToast({
+        message: "Request submitted successfully!",
+        type: "success",
+      });
+      setOtherForm({ subject: "", details: "" });
+    } catch (err) {
+      setToast({
+        message: err?.response?.data?.error || "Failed to submit request",
+        type: "error",
+      });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const getStatusBadge = (status) => {
@@ -1538,6 +1800,7 @@ const EmployeeRequests = () => {
     { key: "wfh", label: "WFH Request", Icon: Home },
     { key: "leave", label: "Leave Request", Icon: CalendarDays },
     { key: "shift", label: "Shift Change", Icon: RefreshCw },
+    { key: "punch", label: "Punch In/Out", Icon: Clock },
     { key: "others", label: "Others", Icon: MoreHorizontal },
   ];
 
@@ -1660,11 +1923,11 @@ const EmployeeRequests = () => {
         <div className="mb-3">
           <h1 className="erp-page-title">Requests</h1>
           <p className="erp-page-subtitle mb-0">
-            Submit and track WFH, Leave, Shift Change, and other requests in one place
+            Submit and track WFH, Leave, Shift Change, Punch In/Out, and other requests in one place
           </p>
         </div>
 
-        {/* Category Tabs: WFH Request | Leave Request | Shift Change | Others */}
+        {/* Category Tabs */}
         <div className="erp-card mb-4" style={{ padding: 6 }}>
           <div className="d-flex gap-2 flex-wrap emp-req-cat-tabs">
             {categoryTabs.map(({ key, label, Icon }) => {
@@ -1695,7 +1958,6 @@ const EmployeeRequests = () => {
         {/* 1. WFH Request Tab */}
         {activeCategory === "wfh" && (
           <div className="row g-4">
-            {/* WFH Request Form */}
             <div className="col-12 col-lg-5">
               <div className="erp-card emp-req-form-card" style={{ padding: 20 }}>
                 <div className="d-flex align-items-center gap-2 mb-3">
@@ -1795,7 +2057,6 @@ const EmployeeRequests = () => {
               </div>
             </div>
 
-            {/* My WFH Requests List */}
             <div className="col-12 col-lg-7">
               <div className="erp-card" style={{ padding: 0, overflow: "hidden" }}>
                 <div
@@ -1990,7 +2251,6 @@ const EmployeeRequests = () => {
               </div>
             </div>
 
-            {/* My Shift Change Requests History */}
             <div className="col-12 col-lg-7">
               <div className="erp-card" style={{ padding: 0, overflow: "hidden" }}>
                 <div
@@ -2047,10 +2307,217 @@ const EmployeeRequests = () => {
           </div>
         )}
 
-        {/* 4. Others Tab */}
+        {/* 4. Punch In/Out (Missed Punch) Tab */}
+        {activeCategory === "punch" && (
+          <div className="row g-4">
+            <div className="col-12 col-lg-5">
+              <div className="erp-card emp-req-form-card" style={{ padding: 20 }}>
+                <div className="d-flex align-items-center gap-2 mb-3">
+                  <div
+                    style={{
+                      width: 36,
+                      height: 36,
+                      borderRadius: 10,
+                      background: "#fef3c7",
+                      color: "#b45309",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      flexShrink: 0,
+                    }}
+                  >
+                    <Clock size={18} />
+                  </div>
+                  <div>
+                    <h5 style={{ fontWeight: 700, margin: 0, fontSize: 15 }}>
+                      Punch In / Out Request
+                    </h5>
+                    <div style={{ fontSize: 11.5, color: "#64748b" }}>
+                      Request correction for missed check-in / check-out
+                    </div>
+                  </div>
+                </div>
+
+                <form onSubmit={handlePunchSubmit}>
+                  <div className="mb-3">
+                    <label className="erp-label">Date *</label>
+                    <input
+                      type="date"
+                      className="erp-input"
+                      value={punchForm.date}
+                      onChange={(e) =>
+                        setPunchForm({ ...punchForm, date: e.target.value })
+                      }
+                      required
+                    />
+                  </div>
+
+                  <div className="mb-3">
+                    <label className="erp-label">Missed Punch Type *</label>
+                    <select
+                      className="erp-input"
+                      value={punchForm.punch_type}
+                      onChange={(e) =>
+                        setPunchForm({ ...punchForm, punch_type: e.target.value })
+                      }
+                    >
+                      <option value="CHECK_OUT">Missed Check-Out</option>
+                      <option value="CHECK_IN">Missed Check-In</option>
+                      <option value="BOTH">Both (Check-In & Check-Out)</option>
+                    </select>
+                  </div>
+
+                  {punchForm.punch_type !== "BOTH" ? (
+                    <div className="mb-3">
+                      <label className="erp-label">
+                        Actual{" "}
+                        {punchForm.punch_type === "CHECK_IN"
+                          ? "Check-In"
+                          : "Check-Out"}{" "}
+                        Time (12h) *
+                      </label>
+                      <Time12Input
+                        value={punchForm.requested_time}
+                        onChange={(val) =>
+                          setPunchForm({ ...punchForm, requested_time: val })
+                        }
+                      />
+                    </div>
+                  ) : (
+                    <div className="row g-3 mb-3">
+                      <div className="col-12 col-sm-6">
+                        <label className="erp-label">Check-In Time (12h) *</label>
+                        <Time12Input
+                          value={punchForm.requested_check_in}
+                          onChange={(val) =>
+                            setPunchForm({
+                              ...punchForm,
+                              requested_check_in: val,
+                            })
+                          }
+                        />
+                      </div>
+                      <div className="col-12 col-sm-6">
+                        <label className="erp-label">Check-Out Time (12h) *</label>
+                        <Time12Input
+                          value={punchForm.requested_check_out}
+                          onChange={(val) =>
+                            setPunchForm({
+                              ...punchForm,
+                              requested_check_out: val,
+                            })
+                          }
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="mb-3">
+                    <label className="erp-label">Reason *</label>
+                    <textarea
+                      className="erp-input"
+                      rows={3}
+                      placeholder="Explain why you missed punch-in/out (e.g., forgot check-out last night)..."
+                      value={punchForm.reason}
+                      onChange={(e) =>
+                        setPunchForm({ ...punchForm, reason: e.target.value })
+                      }
+                      style={{ resize: "vertical" }}
+                      required
+                    />
+                  </div>
+
+                  <div className="d-flex flex-column gap-2">
+                    <button
+                      type="submit"
+                      className="erp-btn erp-btn-primary w-100 justify-content-center"
+                      disabled={submitting}
+                      style={{ padding: "11px", fontWeight: 700 }}
+                    >
+                      <Send size={15} />
+                      {submitting ? "Submitting..." : "Submit Punch Request"}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="erp-btn erp-btn-outline w-100 justify-content-center"
+                      onClick={handleRaisePunchMail}
+                      style={{ padding: "9px", fontSize: 12.5, fontWeight: 600 }}
+                    >
+                      <Mail size={14} />
+                      Raise Mail Request
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+
+            <div className="col-12 col-lg-7">
+              <div className="erp-card" style={{ padding: 0, overflow: "hidden" }}>
+                <div
+                  style={{
+                    padding: "14px 18px",
+                    borderBottom: "1px solid var(--border)",
+                    fontWeight: 700,
+                    fontSize: 14,
+                  }}
+                >
+                  My Punch Requests
+                </div>
+
+                {punchHistory.length === 0 ? (
+                  <div
+                    className="text-center py-5"
+                    style={{ color: "#9ca3af", fontSize: 13 }}
+                  >
+                    No punch regularization requests submitted yet.
+                  </div>
+                ) : (
+                  <div className="table-responsive">
+                    <table
+                      className="erp-table"
+                      style={{ fontFamily: FONT, marginBottom: 0 }}
+                    >
+                      <thead>
+                        <tr>
+                          <th>Date</th>
+                          <th>Type</th>
+                          <th>Time</th>
+                          <th>Reason</th>
+                          <th>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {punchHistory.map((item) => (
+                          <tr key={item._id}>
+                            <td style={{ fontSize: 12.5, whiteSpace: "nowrap" }}>
+                              <strong>{formatShortDate(item.date)}</strong>
+                            </td>
+                            <td style={{ fontSize: 12, fontWeight: 600 }}>
+                              {(item.punch_type || "").replace("_", " ")}
+                            </td>
+                            <td style={{ fontSize: 12.5, whiteSpace: "nowrap" }}>
+                              {item.punch_type === "BOTH"
+                                ? `${formatTimeTo12Hour(item.requested_check_in) || "—"} → ${formatTimeTo12Hour(item.requested_check_out) || "—"}`
+                                : formatTimeTo12Hour(item.requested_time) || "—"}
+                            </td>
+                            <td style={{ fontSize: 12.5 }}>{item.reason}</td>
+                            <td>{getStatusBadge(item.status)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 5. Others Tab */}
         {activeCategory === "others" && (
           <div className="row g-4">
-            <div className="col-12 col-lg-6">
+            <div className="col-12 col-lg-5">
               <div className="erp-card emp-req-form-card" style={{ padding: 20 }}>
                 <div className="d-flex align-items-center gap-2 mb-3">
                   <div
@@ -2109,12 +2576,63 @@ const EmployeeRequests = () => {
                   <button
                     type="submit"
                     className="erp-btn erp-btn-primary w-100 justify-content-center"
+                    disabled={submitting}
                     style={{ padding: "11px", fontWeight: 700 }}
                   >
                     <Send size={15} />
-                    Submit Request
+                    {submitting ? "Submitting..." : "Submit Request"}
                   </button>
                 </form>
+              </div>
+            </div>
+
+            <div className="col-12 col-lg-7">
+              <div className="erp-card" style={{ padding: 0, overflow: "hidden" }}>
+                <div
+                  style={{
+                    padding: "14px 18px",
+                    borderBottom: "1px solid var(--border)",
+                    fontWeight: 700,
+                    fontSize: 14,
+                  }}
+                >
+                  My Other Requests
+                </div>
+
+                {otherHistory.length === 0 ? (
+                  <div
+                    className="text-center py-5"
+                    style={{ color: "#9ca3af", fontSize: 13 }}
+                  >
+                    No other requests submitted yet.
+                  </div>
+                ) : (
+                  <div className="table-responsive">
+                    <table
+                      className="erp-table"
+                      style={{ fontFamily: FONT, marginBottom: 0 }}
+                    >
+                      <thead>
+                        <tr>
+                          <th>Subject</th>
+                          <th>Details</th>
+                          <th>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {otherHistory.map((item) => (
+                          <tr key={item._id}>
+                            <td style={{ fontSize: 12.5, fontWeight: 600 }}>
+                              {item.subject}
+                            </td>
+                            <td style={{ fontSize: 12.5 }}>{item.details}</td>
+                            <td>{getStatusBadge(item.status)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             </div>
           </div>

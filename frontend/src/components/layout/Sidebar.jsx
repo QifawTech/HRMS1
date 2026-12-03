@@ -6,7 +6,6 @@ import {
   Building2,
   Briefcase,
   Clock,
-  CalendarDays,
   Wallet,
   FileText,
   Megaphone,
@@ -28,8 +27,47 @@ import { useAuth } from "../../hooks/useAuth";
 import * as resignApi from "../../api/resignationApi";
 import * as leaveApi from "../../api/leaveApi";
 import * as wfhApi from "../../api/wfhApi";
+import { getFullFileUrl } from "../../utils/apiUrl";
 
 const FONT = "'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif";
+
+const resolveSidebarLogo = (rawUrl) => {
+  if (!rawUrl || typeof rawUrl !== "string") return "";
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return "";
+  if (
+    trimmed.startsWith("data:") ||
+    trimmed.startsWith("blob:") ||
+    /^https?:\/\//i.test(trimmed)
+  ) {
+    return trimmed;
+  }
+  return getFullFileUrl(trimmed) || trimmed;
+};
+
+const extractLogoFromObj = (obj, depth = 0) => {
+  if (!obj || typeof obj !== "object" || depth > 4) return "";
+  const keys = [
+    "company_logo_url",
+    "logo_url",
+    "profile_picture_url",
+    "profile_pic",
+    "avatar_url",
+    "avatar",
+  ];
+  for (const k of keys) {
+    if (typeof obj[k] === "string" && obj[k].trim()) {
+      return obj[k].trim();
+    }
+  }
+  for (const val of Object.values(obj)) {
+    if (val && typeof val === "object") {
+      const found = extractLogoFromObj(val, depth + 1);
+      if (found) return found;
+    }
+  }
+  return "";
+};
 
 const managerLinks = [
   { to: "/manager/dashboard", label: "Dashboard", Icon: LayoutDashboard },
@@ -49,11 +87,9 @@ const managerLinks = [
   { to: "/manager/announcements", label: "Announcements", Icon: Megaphone },
   { to: "/manager/notifications", label: "Notifications", Icon: Bell },
   { to: "/manager/reports", label: "Reports", Icon: BarChart3 },
-  // { to: "/manager/settings", label: "Settings", Icon: SettingsIcon },
   { to: "/manager/tasks", label: "Tasks", Icon: ClipboardList },
   { to: "/manager/projects", label: "Projects", Icon: FolderKanban },
   { to: "/manager/complaints", label: "Complaints", Icon: MessageSquareWarning },
-  
   {
     to: "/manager/resignations",
     label: "Resignations",
@@ -77,11 +113,11 @@ const employeeLinks = [
   { to: "/employee/documents", label: "My Documents", Icon: FolderOpen },
   { to: "/employee/announcements", label: "Announcements", Icon: Megaphone },
   { to: "/employee/notifications", label: "Notifications", Icon: Bell },
-  { to: "/employee/settings", label: "Settings", Icon: SettingsIcon },
   { to: "/employee/tasks", label: "My Tasks", Icon: ClipboardList },
   { to: "/employee/resignation", label: "Resignation", Icon: UserMinus },
   { to: "/employee/projects", label: "My Projects", Icon: FolderKanban },
   { to: "/employee/complaints", label: "My Complaints", Icon: MessageSquareWarning },
+  { to: "/employee/settings", label: "Settings", Icon: SettingsIcon },
 ];
 
 const Sidebar = ({ open, role, onClose }) => {
@@ -92,6 +128,58 @@ const Sidebar = ({ open, role, onClose }) => {
   const scrollRef = useRef(null);
   const [stayMinimized, setStayMinimized] = useState(!open);
   const prevOpenRef = useRef(open);
+  const [logoUrl, setLogoUrl] = useState("");
+  const [logoErr, setLogoErr] = useState(false);
+
+  useEffect(() => {
+    const syncLogo = () => {
+      try {
+        const direct =
+          localStorage.getItem("profile_picture_url") ||
+          localStorage.getItem("userAvatar") ||
+          "";
+        if (direct.trim()) {
+          setLogoUrl(direct.trim());
+          return;
+        }
+        for (let i = 0; i < localStorage.length; i++) {
+          const key = localStorage.key(i);
+          if (!key) continue;
+          const raw = localStorage.getItem(key);
+          if (!raw || (!raw.startsWith("{") && !raw.startsWith("["))) continue;
+          try {
+            const parsed = JSON.parse(raw);
+            const found = extractLogoFromObj(parsed);
+            if (found) {
+              setLogoUrl(found);
+              return;
+            }
+          } catch {}
+        }
+        setLogoUrl(extractLogoFromObj(user) || "");
+      } catch {}
+    };
+
+    syncLogo();
+    window.addEventListener("storage", syncLogo);
+    window.addEventListener("profileUpdated", syncLogo);
+    window.addEventListener("userUpdated", syncLogo);
+    window.addEventListener("companyUpdated", syncLogo);
+    const interval = setInterval(syncLogo, 1000);
+    return () => {
+      window.removeEventListener("storage", syncLogo);
+      window.removeEventListener("profileUpdated", syncLogo);
+      window.removeEventListener("userUpdated", syncLogo);
+      window.removeEventListener("companyUpdated", syncLogo);
+      clearInterval(interval);
+    };
+  }, [user]);
+
+  const resolvedLogo = resolveSidebarLogo(logoUrl);
+  useEffect(() => {
+    setLogoErr(false);
+  }, [resolvedLogo]);
+  const showLogo = Boolean(resolvedLogo) && !logoErr;
 
   useEffect(() => {
     if (prevOpenRef.current !== open) {
@@ -299,19 +387,37 @@ const Sidebar = ({ open, role, onClose }) => {
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <div
               style={{
-                width: 32,
-                height: 32,
+                width: 34,
+                height: 34,
                 borderRadius: 8,
-                background: "#4f46e5",
+                background: showLogo ? "#ffffff" : "#4f46e5",
+                border: showLogo ? "1px solid #e2e8f0" : "none",
                 color: "white",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
                 fontWeight: 800,
                 fontSize: 13,
+                overflow: "hidden",
+                flexShrink: 0,
               }}
             >
-              ERP
+              {showLogo ? (
+                <img
+                  src={resolvedLogo}
+                  alt="Company Logo"
+                  onError={() => setLogoErr(true)}
+                  style={{
+                    width: "100%",
+                    height: "100%",
+                    objectFit: "contain",
+                    padding: 2,
+                    display: "block",
+                  }}
+                />
+              ) : (
+                "ERP"
+              )}
             </div>
             <div>
               <div style={{ fontWeight: 700, fontSize: 14, color: "#111827", lineHeight: 1.2 }}>

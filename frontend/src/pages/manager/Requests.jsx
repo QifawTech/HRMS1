@@ -25,10 +25,49 @@ import { formatDate, formatDateTime } from "../../utils/dateUtils";
 
 const FONT = "'Inter', 'Segoe UI', -apple-system, sans-serif";
 const SHIFT_REQUESTS_STORAGE_KEY = "erp_shift_change_requests";
+const OTHER_REQUESTS_STORAGE_KEY = "erp_other_requests";
+
+const formatTimeTo12Hour = (rawTime) => {
+  if (!rawTime || typeof rawTime !== "string") return "";
+  const trimmed = rawTime.trim();
+  if (!trimmed) return "";
+
+  const amPmMatch = trimmed.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)$/i);
+  if (amPmMatch) {
+    const hour = String(amPmMatch[1]).padStart(2, "0");
+    const minute = amPmMatch[2];
+    const period = amPmMatch[3].toUpperCase();
+    return `${hour}:${minute} ${period}`;
+  }
+
+  const twentyFourMatch = trimmed.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (twentyFourMatch) {
+    let hourNum = parseInt(twentyFourMatch[1], 10);
+    const minute = twentyFourMatch[2];
+    if (hourNum >= 0 && hourNum <= 23) {
+      const period = hourNum >= 12 ? "PM" : "AM";
+      hourNum = hourNum % 12;
+      if (hourNum === 0) hourNum = 12;
+      return `${String(hourNum).padStart(2, "0")}:${minute} ${period}`;
+    }
+  }
+
+  return trimmed;
+};
 
 const readShiftChangeRequestsLocal = () => {
   try {
     const raw = localStorage.getItem(SHIFT_REQUESTS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const readOtherRequestsLocal = () => {
+  try {
+    const raw = localStorage.getItem(OTHER_REQUESTS_STORAGE_KEY);
     const parsed = raw ? JSON.parse(raw) : [];
     return Array.isArray(parsed) ? parsed : [];
   } catch {
@@ -59,6 +98,36 @@ const fetchAllShiftChangeRequests = async () => {
   }
 
   return localList;
+};
+
+const fetchAllOtherRequests = async () => {
+  const localList = readOtherRequestsLocal();
+  if (typeof shiftApiModule.getAllOtherRequests === "function") {
+    try {
+      const res = await shiftApiModule.getAllOtherRequests();
+      const apiData = res?.data?.requests || res?.data?.items || res?.data;
+      if (Array.isArray(apiData)) {
+        try {
+          localStorage.setItem(OTHER_REQUESTS_STORAGE_KEY, JSON.stringify(apiData));
+        } catch {}
+        return apiData;
+      }
+    } catch {}
+  }
+  return localList;
+};
+
+const fetchAllPunchRequests = async () => {
+  if (typeof shiftApiModule.getAllPunchRequests === "function") {
+    try {
+      const res = await shiftApiModule.getAllPunchRequests();
+      const apiData = res?.data?.requests || res?.data?.items || res?.data;
+      if (Array.isArray(apiData)) {
+        return apiData;
+      }
+    } catch {}
+  }
+  return [];
 };
 
 const statusBadge = (status) => {
@@ -1280,6 +1349,291 @@ const ShiftChangeRequestsTab = ({ setParentToast, onPendingSync }) => {
   );
 };
 
+const PunchRequestsTab = ({ setParentToast, onPendingSync }) => {
+  const [punchRequests, setPunchRequests] = useState([]);
+
+  const loadPunchRequests = useCallback(async () => {
+    const list = await fetchAllPunchRequests();
+    setPunchRequests(list);
+    if (typeof onPendingSync === "function") {
+      onPendingSync(list.filter((r) => r.status === "Pending").length);
+    }
+  }, [onPendingSync]);
+
+  useEffect(() => {
+    loadPunchRequests();
+    const interval = setInterval(loadPunchRequests, 5000);
+    return () => clearInterval(interval);
+  }, [loadPunchRequests]);
+
+  const handleReview = async (id, nextStatus) => {
+    if (typeof shiftApiModule.reviewPunchRequest !== "function") return;
+    try {
+      await shiftApiModule.reviewPunchRequest(id, { status: nextStatus });
+      await loadPunchRequests();
+      setParentToast({
+        message:
+          nextStatus === "Approved"
+            ? "Punch approved & attendance hours recalculated!"
+            : "Punch request rejected!",
+        type: "success",
+      });
+    } catch (err) {
+      setParentToast({
+        message: err?.response?.data?.error || "Failed to review punch request",
+        type: "error",
+      });
+    }
+  };
+
+  return (
+    <div>
+      <div className="mb-3">
+        <h5 style={{ fontWeight: 700, margin: 0, fontSize: 16 }}>
+          Punch In / Out Requests
+        </h5>
+        <p className="erp-page-subtitle mb-0">
+          Approve missed punches to automatically recalculate working hours
+        </p>
+      </div>
+
+      {punchRequests.length === 0 ? (
+        <div className="erp-card text-center py-5" style={{ color: "#6b7280" }}>
+          <Clock size={36} style={{ opacity: 0.35, marginBottom: 10 }} />
+          <div style={{ fontWeight: 600 }}>Punch In / Out Requests</div>
+          <div style={{ fontSize: 12.5, marginTop: 4 }}>
+            No punch regularization requests to review yet.
+          </div>
+        </div>
+      ) : (
+        <div className="erp-card" style={{ padding: 0, overflow: "hidden" }}>
+          <div className="table-responsive">
+            <table className="erp-table" style={{ fontFamily: FONT, marginBottom: 0 }}>
+              <thead>
+                <tr>
+                  <th>Employee</th>
+                  <th>Date</th>
+                  <th>Type</th>
+                  <th>Time</th>
+                  <th>Reason</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {punchRequests.map((req) => (
+                  <tr key={req._id}>
+                    <td>
+                      <div style={{ fontWeight: 700, fontSize: 13 }}>
+                        {req.employee_name || "Employee"}
+                      </div>
+                      <div style={{ fontSize: 11, color: "#64748b" }}>
+                        {req.employee_code ? `${req.employee_code} • ` : ""}
+                        {req.department_name || "—"}
+                      </div>
+                    </td>
+                    <td style={{ fontSize: 12.5, whiteSpace: "nowrap" }}>
+                      {formatDate(req.date)}
+                    </td>
+                    <td style={{ fontSize: 12, fontWeight: 600 }}>
+                      {(req.punch_type || "").replace("_", " ")}
+                    </td>
+                    <td style={{ fontSize: 12.5, fontWeight: 600, whiteSpace: "nowrap" }}>
+                      {req.punch_type === "BOTH"
+                        ? `${formatTimeTo12Hour(req.requested_check_in) || "—"} → ${formatTimeTo12Hour(req.requested_check_out) || "—"}`
+                        : formatTimeTo12Hour(req.requested_time) || "—"}
+                    </td>
+                    <td style={{ fontSize: 12.5, maxWidth: 240 }}>
+                      {req.reason}
+                    </td>
+                    <td>{statusBadge(req.status)}</td>
+                    <td>
+                      {req.status === "Pending" ? (
+                        <div className="d-flex gap-2">
+                          <button
+                            type="button"
+                            className="erp-btn erp-btn-primary"
+                            style={{
+                              fontSize: 12,
+                              padding: "5px 10px",
+                              background: "#059669",
+                              borderColor: "#059669",
+                            }}
+                            onClick={() => handleReview(req._id, "Approved")}
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            className="erp-btn erp-btn-danger"
+                            style={{ fontSize: 12, padding: "5px 10px" }}
+                            onClick={() => handleReview(req._id, "Rejected")}
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      ) : (
+                        <span style={{ fontSize: 12, color: "#94a3b8" }}>—</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const OtherRequestsTab = ({ setParentToast, onPendingSync }) => {
+  const [otherRequests, setOtherRequests] = useState([]);
+
+  const loadOtherRequests = useCallback(async () => {
+    const list = await fetchAllOtherRequests();
+    setOtherRequests(list);
+    if (typeof onPendingSync === "function") {
+      onPendingSync(list.filter((r) => r.status === "Pending").length);
+    }
+  }, [onPendingSync]);
+
+  useEffect(() => {
+    loadOtherRequests();
+    const handleUpdate = () => loadOtherRequests();
+    window.addEventListener("otherRequestsUpdated", handleUpdate);
+    window.addEventListener("storage", handleUpdate);
+    const interval = setInterval(loadOtherRequests, 5000);
+    return () => {
+      window.removeEventListener("otherRequestsUpdated", handleUpdate);
+      window.removeEventListener("storage", handleUpdate);
+      clearInterval(interval);
+    };
+  }, [loadOtherRequests]);
+
+  const handleStatusChange = async (id, nextStatus) => {
+    if (typeof shiftApiModule.reviewOtherRequest === "function") {
+      try {
+        await shiftApiModule.reviewOtherRequest(id, { status: nextStatus });
+        await loadOtherRequests();
+        setParentToast({
+          message: `Other request ${nextStatus.toLowerCase()}!`,
+          type: "success",
+        });
+        return;
+      } catch {}
+    }
+
+    const updated = otherRequests.map((item) =>
+      item._id === id
+        ? { ...item, status: nextStatus, reviewed_at: new Date().toISOString() }
+        : item
+    );
+    try {
+      localStorage.setItem(OTHER_REQUESTS_STORAGE_KEY, JSON.stringify(updated));
+      window.dispatchEvent(new Event("otherRequestsUpdated"));
+    } catch {}
+    setOtherRequests(updated);
+    if (typeof onPendingSync === "function") {
+      onPendingSync(updated.filter((r) => r.status === "Pending").length);
+    }
+    setParentToast({
+      message: `Other request ${nextStatus.toLowerCase()}!`,
+      type: "success",
+    });
+  };
+
+  return (
+    <div>
+      <div className="mb-3">
+        <h5 style={{ fontWeight: 700, margin: 0, fontSize: 16 }}>
+          Other Requests
+        </h5>
+        <p className="erp-page-subtitle mb-0">
+          Review and manage employee general or special requests
+        </p>
+      </div>
+
+      {otherRequests.length === 0 ? (
+        <div className="erp-card text-center py-5" style={{ color: "#6b7280" }}>
+          <MoreHorizontal size={36} style={{ opacity: 0.35, marginBottom: 10 }} />
+          <div style={{ fontWeight: 600 }}>Other Requests</div>
+          <div style={{ fontSize: 12.5, marginTop: 4 }}>
+            No other requests to review yet.
+          </div>
+        </div>
+      ) : (
+        <div className="erp-card" style={{ padding: 0, overflow: "hidden" }}>
+          <div className="table-responsive">
+            <table className="erp-table" style={{ fontFamily: FONT, marginBottom: 0 }}>
+              <thead>
+                <tr>
+                  <th>Employee</th>
+                  <th>Subject</th>
+                  <th>Details</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {otherRequests.map((req) => (
+                  <tr key={req._id}>
+                    <td>
+                      <div style={{ fontWeight: 700, fontSize: 13 }}>
+                        {req.employee_name || "Employee"}
+                      </div>
+                      <div style={{ fontSize: 11, color: "#64748b" }}>
+                        {req.employee_code ? `${req.employee_code} • ` : ""}
+                        {req.department_name || "—"}
+                      </div>
+                    </td>
+                    <td style={{ fontSize: 12.5, fontWeight: 600 }}>
+                      {req.subject}
+                    </td>
+                    <td style={{ fontSize: 12.5, maxWidth: 280 }}>
+                      {req.details}
+                    </td>
+                    <td>{statusBadge(req.status)}</td>
+                    <td>
+                      {req.status === "Pending" ? (
+                        <div className="d-flex gap-2">
+                          <button
+                            type="button"
+                            className="erp-btn erp-btn-primary"
+                            style={{
+                              fontSize: 12,
+                              padding: "5px 10px",
+                              background: "#059669",
+                              borderColor: "#059669",
+                            }}
+                            onClick={() => handleStatusChange(req._id, "Approved")}
+                          >
+                            Approve
+                          </button>
+                          <button
+                            type="button"
+                            className="erp-btn erp-btn-danger"
+                            style={{ fontSize: 12, padding: "5px 10px" }}
+                            onClick={() => handleStatusChange(req._id, "Rejected")}
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      ) : (
+                        <span style={{ fontSize: 12, color: "#94a3b8" }}>—</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
 const ManagerRequests = () => {
   const [activeTab, setActiveTab] = useState("leave");
   const [toast, setToast] = useState(null);
@@ -1288,18 +1642,23 @@ const ManagerRequests = () => {
     wfh: 0,
     shift: readShiftChangeRequestsLocal().filter((r) => r.status === "Pending")
       .length,
-    others: 0,
+    punch: 0,
+    others: readOtherRequestsLocal().filter((r) => r.status === "Pending")
+      .length,
   });
 
   const syncTabCounts = useCallback(async () => {
     try {
-      const [leaveStatsRes, wfhRes, shiftAll] = await Promise.allSettled([
-        api.getLeaveStats ? api.getLeaveStats() : Promise.resolve({ data: {} }),
-        wfhApi.getAllWfhRequests
-          ? wfhApi.getAllWfhRequests({ status: "Pending" })
-          : Promise.resolve({ data: [] }),
-        fetchAllShiftChangeRequests(),
-      ]);
+      const [leaveStatsRes, wfhRes, shiftAll, punchAll, otherAll] =
+        await Promise.allSettled([
+          api.getLeaveStats ? api.getLeaveStats() : Promise.resolve({ data: {} }),
+          wfhApi.getAllWfhRequests
+            ? wfhApi.getAllWfhRequests({ status: "Pending" })
+            : Promise.resolve({ data: [] }),
+          fetchAllShiftChangeRequests(),
+          fetchAllPunchRequests(),
+          fetchAllOtherRequests(),
+        ]);
 
       const leavePending =
         leaveStatsRes.status === "fulfilled"
@@ -1316,27 +1675,45 @@ const ManagerRequests = () => {
       const shiftPending = shiftList.filter(
         (r) => r.status === "Pending"
       ).length;
+      const punchList =
+        punchAll.status === "fulfilled" && Array.isArray(punchAll.value)
+          ? punchAll.value
+          : [];
+      const punchPending = punchList.filter(
+        (r) => r.status === "Pending"
+      ).length;
+      const otherList =
+        otherAll.status === "fulfilled" && Array.isArray(otherAll.value)
+          ? otherAll.value
+          : [];
+      const otherPending = otherList.filter(
+        (r) => r.status === "Pending"
+      ).length;
 
       setTabPendingCounts((prev) => ({
         ...prev,
         leave: leavePending,
         wfh: wfhPending,
         shift: shiftPending,
+        punch: punchPending,
+        others: otherPending,
       }));
     } catch {}
   }, []);
 
   useEffect(() => {
     syncTabCounts();
-    const handleShiftSync = () => {
+    const handleSync = () => {
       syncTabCounts();
     };
-    window.addEventListener("shiftChangeRequestsUpdated", handleShiftSync);
-    window.addEventListener("storage", handleShiftSync);
-    const interval = setInterval(syncTabCounts, 15000);
+    window.addEventListener("shiftChangeRequestsUpdated", handleSync);
+    window.addEventListener("otherRequestsUpdated", handleSync);
+    window.addEventListener("storage", handleSync);
+    const interval = setInterval(syncTabCounts, 5000);
     return () => {
-      window.removeEventListener("shiftChangeRequestsUpdated", handleShiftSync);
-      window.removeEventListener("storage", handleShiftSync);
+      window.removeEventListener("shiftChangeRequestsUpdated", handleSync);
+      window.removeEventListener("otherRequestsUpdated", handleSync);
+      window.removeEventListener("storage", handleSync);
       clearInterval(interval);
     };
   }, [syncTabCounts]);
@@ -1353,10 +1730,19 @@ const ManagerRequests = () => {
     setTabPendingCounts((prev) => ({ ...prev, shift: pendingCount || 0 }));
   }, []);
 
+  const handlePunchPendingSync = useCallback((pendingCount) => {
+    setTabPendingCounts((prev) => ({ ...prev, punch: pendingCount || 0 }));
+  }, []);
+
+  const handleOtherPendingSync = useCallback((pendingCount) => {
+    setTabPendingCounts((prev) => ({ ...prev, others: pendingCount || 0 }));
+  }, []);
+
   const tabs = [
     { key: "leave", label: "Leave Requests", Icon: CalendarDays },
     { key: "wfh", label: "WFH Requests", Icon: Home },
     { key: "shift", label: "Shift Change", Icon: RefreshCw },
+    { key: "punch", label: "Punch In/Out", Icon: Clock },
     { key: "others", label: "Others", Icon: MoreHorizontal },
   ];
 
@@ -1438,7 +1824,7 @@ const ManagerRequests = () => {
         <div className="mb-3">
           <h1 className="erp-page-title">Requests</h1>
           <p className="erp-page-subtitle mb-0">
-            Review and manage Leave, WFH, Shift Change, and other employee requests
+            Review and manage Leave, WFH, Shift Change, Punch In/Out, and other employee requests
           </p>
         </div>
 
@@ -1504,14 +1890,17 @@ const ManagerRequests = () => {
             onPendingSync={handleShiftPendingSync}
           />
         )}
+        {activeTab === "punch" && (
+          <PunchRequestsTab
+            setParentToast={setToast}
+            onPendingSync={handlePunchPendingSync}
+          />
+        )}
         {activeTab === "others" && (
-          <div className="erp-card text-center py-5" style={{ color: "#6b7280" }}>
-            <MoreHorizontal size={36} style={{ opacity: 0.35, marginBottom: 10 }} />
-            <div style={{ fontWeight: 600 }}>Other Requests</div>
-            <div style={{ fontSize: 12.5, marginTop: 4 }}>
-              No other requests to review yet.
-            </div>
-          </div>
+          <OtherRequestsTab
+            setParentToast={setToast}
+            onPendingSync={handleOtherPendingSync}
+          />
         )}
 
         {toast && (

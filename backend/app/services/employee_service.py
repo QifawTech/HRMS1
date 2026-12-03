@@ -1,4 +1,5 @@
 from datetime import datetime, date
+import re
 import bcrypt
 import logging
 from bson import ObjectId
@@ -88,7 +89,6 @@ def _enrich_employee(emp, context=None):
             emp["shift_start"] = sh.get("start_time")
             emp["shift_end"] = sh.get("end_time")
             emp["shift_grace"] = sh.get("grace_period_minutes")
-            # ✅ 2nd Shift details
             emp["shift_start_2"] = sh.get("start_time_2")
             emp["shift_end_2"] = sh.get("end_time_2")
         else:
@@ -114,7 +114,6 @@ def _enrich_employee(emp, context=None):
         emp["user_active"] = u.get("is_active", True) if u else False
         emp["user_role"] = u.get("role", "EMPLOYEE") if u else "EMPLOYEE"
 
-        # Preserve actual picture URL from database
         pic_url = emp.get("profile_picture_url")
         if not pic_url or pic_url.endswith("/picture"):
             pic_path = emp.get("profile_picture_path")
@@ -148,7 +147,6 @@ def _enrich_employee(emp, context=None):
             emp["shift_start"] = sh.get("start_time")
             emp["shift_end"] = sh.get("end_time")
             emp["shift_grace"] = sh.get("grace_period_minutes")
-            # ✅ 2nd Shift details
             emp["shift_start_2"] = sh.get("start_time_2")
             emp["shift_end_2"] = sh.get("end_time_2")
         else:
@@ -188,7 +186,6 @@ def _enrich_employee(emp, context=None):
     emp["user_active"] = user.get("is_active", True) if user else False
     emp["user_role"] = user.get("role", "EMPLOYEE") if user else "EMPLOYEE"
 
-    # Preserve actual picture URL from database
     pic_url = emp.get("profile_picture_url")
     if not pic_url or pic_url.endswith("/picture"):
         pic_path = emp.get("profile_picture_path")
@@ -293,7 +290,6 @@ def list_employees(search=None, department_id=None, status=None,
                 user_ids = [u["_id"] for u in user_matches]
                 query["$or"].append({"user_id": {"$in": user_ids}})
 
-        # Exclude MANAGER / ADMIN / SUPER_ADMIN
         admin_users = list(users().find(
             {"role": {"$in": ["MANAGER", "ADMIN", "SUPER_ADMIN"]}},
             {"_id": 1},
@@ -302,16 +298,13 @@ def list_employees(search=None, department_id=None, status=None,
             admin_user_ids = [u["_id"] for u in admin_users]
             query["user_id"] = {"$nin": admin_user_ids}
 
-        # Total count before pagination
         total = employees().count_documents(query)
 
-        # ✅ Cursor with projection — exclude base64 data (huge field)
         cursor = employees().find(
             query,
-            {"profile_picture_data": 0}   # Exclude base64 from list
+            {"profile_picture_data": 0}
         ).sort("created_at", -1)
 
-        # Pagination
         paginated = bool(page and limit)
         if paginated:
             page = max(1, int(page))
@@ -320,14 +313,9 @@ def list_employees(search=None, department_id=None, status=None,
             cursor = cursor.skip(skip).limit(limit)
 
         docs = list(cursor)
-
-        # Bulk-fetch related data
         context = _build_context(docs) if docs else None
-
-        # Enrich
         result = [_enrich_employee(emp, context) for emp in docs]
 
-        # Paginated response
         if paginated:
             return {
                 "data": serialize_list(result),
@@ -361,9 +349,36 @@ def get_employee(emp_id):
         return None
 
 
-def generate_employee_code():
-    count = employees().count_documents({})
-    return f"EMP{count + 1:03d}"
+def _prefix_for_type(employment_type="PERMANENT"):
+    emp_type = (employment_type or "PERMANENT").strip().upper()
+    return "QTINT" if emp_type == "INTERN" else "EMP"
+
+
+def generate_employee_code(employment_type="PERMANENT"):
+    """
+    Generate next Employee ID separately for PERMANENT (EMP001...)
+    and INTERN (QTINT001...) based on existing codes in DB.
+    """
+    prefix = _prefix_for_type(employment_type)
+    pattern = re.compile(rf"^{re.escape(prefix)}(\d+)$", re.IGNORECASE)
+
+    max_num = 0
+    cursor = employees().find(
+        {"employee_code": {"$regex": rf"^{re.escape(prefix)}\d+$", "$options": "i"}},
+        {"employee_code": 1},
+    )
+    for doc in cursor:
+        code = (doc.get("employee_code") or "").strip()
+        m = pattern.match(code)
+        if m:
+            try:
+                num = int(m.group(1))
+                if num > max_num:
+                    max_num = num
+            except ValueError:
+                pass
+
+    return f"{prefix}{max_num + 1:03d}"
 
 
 # ============================================
@@ -376,6 +391,7 @@ def create_employee(data):
     first_name = (data.get("first_name") or "").strip()
     last_name = (data.get("last_name") or "").strip()
     employee_code = (data.get("employee_code") or "").strip().upper()
+    employment_type = (data.get("employment_type") or "PERMANENT").upper()
 
     if not email or not password:
         raise ValueError("Email and password required")
@@ -384,7 +400,7 @@ def create_employee(data):
     if len(password) < 6:
         raise ValueError("Password must be at least 6 characters")
     if not employee_code:
-        employee_code = generate_employee_code()
+        employee_code = generate_employee_code(employment_type)
 
     if users().find_one({"email": email}):
         raise ValueError("Email already exists")
@@ -416,7 +432,6 @@ def create_employee(data):
     if end_dt and end_dt.date() <= date.today():
         initial_status = "INACTIVE"
 
-    employment_type = (data.get("employment_type") or "PERMANENT").upper()
     work_mode = (data.get("work_mode") or ("WFH" if employment_type == "INTERN" else "OFFICE")).upper()
     if work_mode not in ("OFFICE", "WFH"):
         work_mode = "OFFICE"
@@ -458,15 +473,15 @@ def create_employee(data):
             "last_name": last_name,
             "phone": (data.get("phone") or "").strip() or None,
             "address": (data.get("address") or "").strip() or None,
-            "dob": (data.get("dob") or "").strip() or None,            # ✅ NEW
-            "gender": (data.get("gender") or "").strip() or None,      # ✅ NEW
-            "blood_group": (data.get("blood_group") or "").strip() or None, # ✅ NEW
-            "bank_account_no": (data.get("bank_account_no") or "").strip() or None, # ✅ NEW
-            "bank_name": (data.get("bank_name") or "").strip() or None, # ✅ NEW
-            "ifsc_code": (data.get("ifsc_code") or "").strip() or None, # ✅ NEW
-            "emergency_name": (data.get("emergency_name") or "").strip() or None, # ✅ NEW
-            "emergency_phone": (data.get("emergency_phone") or "").strip() or None, # ✅ NEW
-            "emergency_relation": (data.get("emergency_relation") or "").strip() or None, # ✅ NEW
+            "dob": (data.get("dob") or "").strip() or None,
+            "gender": (data.get("gender") or "").strip() or None,
+            "blood_group": (data.get("blood_group") or "").strip() or None,
+            "bank_account_no": (data.get("bank_account_no") or "").strip() or None,
+            "bank_name": (data.get("bank_name") or "").strip() or None,
+            "ifsc_code": (data.get("ifsc_code") or "").strip() or None,
+            "emergency_name": (data.get("emergency_name") or "").strip() or None,
+            "emergency_phone": (data.get("emergency_phone") or "").strip() or None,
+            "emergency_relation": (data.get("emergency_relation") or "").strip() or None,
             "date_of_joining": doj,
             "end_date": end_dt,
             "department_id": _oid(data.get("department_id")),
@@ -570,9 +585,8 @@ def update_employee(emp_id, data):
         if field in data:
             update_fields[field] = (data[field] or "").strip() or None
 
-    # ✅ NEW: Update new fields
     new_fields = [
-        "dob", "gender", "blood_group", 
+        "dob", "gender", "blood_group",
         "bank_account_no", "bank_name", "ifsc_code",
         "emergency_name", "emergency_phone", "emergency_relation"
     ]
@@ -898,7 +912,6 @@ def update_profile_picture(employee_id, picture_data):
     picture_path = picture_data.get("picture_path")
     picture_url = picture_data.get("picture_url")
 
-    # Keep clean relative URL: /uploads/profiles/...
     if picture_url and "/uploads/" in picture_url:
         relative_url = "/uploads/" + picture_url.split("/uploads/", 1)[1]
     else:

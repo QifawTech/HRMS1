@@ -137,7 +137,6 @@ const TimePicker12 = ({ value, onChange, label, required }) => {
         {label} {required && "*"}
       </label>
       <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
-        {/* Hour */}
         <select
           className="erp-input"
           value={hour}
@@ -156,7 +155,6 @@ const TimePicker12 = ({ value, onChange, label, required }) => {
 
         <span style={{ fontWeight: 700, color: "#6b7280" }}>:</span>
 
-        {/* Minute • 5-min increments */}
         <select
           className="erp-input"
           value={minute}
@@ -172,7 +170,6 @@ const TimePicker12 = ({ value, onChange, label, required }) => {
           )}
         </select>
 
-        {/* AM/PM */}
         <select
           className="erp-input"
           value={ampm}
@@ -252,9 +249,18 @@ const Modal = ({ open, onClose, title, children, footer }) => {
   );
 };
 
+const SETTINGS_TABS = [
+  { key: "company", label: "Company", Icon: Building2 },
+  { key: "shifts", label: "Shifts", Icon: Clock },
+  { key: "insurance", label: "Insurance", Icon: Shield },
+  { key: "payroll", label: "Payroll & PT", Icon: Wallet },
+  { key: "account", label: "Account", Icon: User },
+];
+
 const ManagerSettings = () => {
   const authCtx = useAuth();
   const [toast, setToast] = useState(null);
+  const [activeTab, setActiveTab] = useState("company");
   const isMobile = useIsMobile();
 
   // Company settings
@@ -277,7 +283,6 @@ const ManagerSettings = () => {
     tds_percent: 0,
     pt_deduction_months: [4, 10],
     notice_period_days: 15,
-    // ? NEW: Location settings defaults
     company_latitude: "10.794941",
     company_longitude: "78.680983",
     allowed_radius_meters: 200,
@@ -339,7 +344,6 @@ const ManagerSettings = () => {
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const logoRef = useRef(null);
 
-  // Load
   useEffect(() => {
     Promise.all([
       api.getCompanySettings(),
@@ -461,7 +465,6 @@ const ManagerSettings = () => {
     }
   };
 
-  // PT Slabs handlers
   const handlePtSlabChange = (index, field, value) => {
     setPtSlabs((prev) => {
       const copy = [...prev];
@@ -518,7 +521,6 @@ const ManagerSettings = () => {
     }
   };
 
-  // Shift handlers
   const openAddShift = () => {
     setEditShift(null);
     setShiftForm({
@@ -587,7 +589,6 @@ const ManagerSettings = () => {
     }
   };
 
-  // Insurance handlers
   const openAddInsurance = () => {
     setEditInsurance(null);
     setInsuranceForm({ name: "", annual_amount: "", description: "" });
@@ -768,11 +769,45 @@ const ManagerSettings = () => {
     <Layout>
       <style>{`
         .settings-page * { font-family: ${FONT}; }
-        /* ? FIX: Max-width and margin auto ah remove panni, full width ah maathiiruken */
         .settings-page {
           font-family: ${FONT};
           width: 100%;
           padding: 0 20px;
+        }
+        .settings-nav-bar {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 8px;
+          padding: 8px;
+          margin-bottom: 20px;
+          background: #ffffff;
+          border: 1px solid #e2e8f0;
+          border-radius: 14px;
+          box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+        }
+        .settings-nav-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          padding: 9px 16px;
+          border-radius: 10px;
+          border: 1px solid transparent;
+          background: transparent;
+          color: #475569;
+          font-size: 13px;
+          font-weight: 600;
+          cursor: pointer;
+          transition: all 0.16s ease;
+        }
+        .settings-nav-btn:hover {
+          background: #f8fafc;
+          color: #0f172a;
+        }
+        .settings-nav-btn.is-active {
+          background: #4f46e5;
+          color: #ffffff;
+          border-color: #4f46e5;
+          box-shadow: 0 4px 12px rgba(79, 70, 229, 0.22);
         }
         .settings-section-card {
           padding: 22px;
@@ -869,6 +904,20 @@ const ManagerSettings = () => {
         }
 
         @media (max-width: 767px) {
+          .settings-page { padding: 0 12px; }
+          .settings-nav-bar {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 6px;
+            padding: 6px;
+            margin-bottom: 14px;
+          }
+          .settings-nav-btn {
+            width: 100%;
+            justify-content: flex-start;
+            padding: 8px 11px;
+            font-size: 12px;
+          }
           .settings-section-card { padding: 16px; margin-bottom: 14px; }
           .settings-section-icon { width: 36px; height: 36px; border-radius: 10px; }
           .settings-section-icon svg { width: 17px; height: 17px; }
@@ -985,1200 +1034,1134 @@ const ManagerSettings = () => {
       `}</style>
 
       <div className="settings-page">
-        <div className="mb-4">
+        <div className="mb-3">
           <h1 className="erp-page-title">Settings</h1>
           <p className="erp-page-subtitle mb-0">
-            Manage your account and company preferences
+            Select a section to configure company, shifts, insurance, payroll, or account settings
           </p>
         </div>
 
-        {/* COMPANY SETTINGS */}
-        <SectionCard
-          icon={Building2}
-          title="Company Settings"
-          subtitle="Company details used on payslips"
-        >
-          <div className="row g-3">
-            <div className="col-12">
-              <label className="erp-label">Company Name</label>
-              <input
-                className="erp-input"
-                value={company.company_name}
-                onChange={(e) =>
-                  setCompany({ ...company, company_name: e.target.value })
-                }
-              />
-            </div>
+        {/* Top Section Tabs */}
+        <div className="settings-nav-bar" role="tablist" aria-label="Settings sections">
+          {SETTINGS_TABS.map(({ key, label, Icon }) => {
+            const isActive = activeTab === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => setActiveTab(key)}
+                className={`settings-nav-btn ${isActive ? "is-active" : ""}`}
+              >
+                <Icon size={15} />
+                <span>{label}</span>
+              </button>
+            );
+          })}
+        </div>
 
-            <div className="col-12">
-              <label className="erp-label">Company Logo</label>
-              <div className="d-flex align-items-center gap-3 flex-wrap">
-                {company.company_logo_url ? (
-                  <div
-                    style={{
-                      width: 80,
-                      height: 80,
-                      borderRadius: 10,
-                      border: "1px solid var(--border)",
-                      background: `#fff url(${getLogoUrl(
-                        company.company_logo_url
-                      )}) center/contain no-repeat`,
-                      flexShrink: 0,
-                    }}
-                  />
-                ) : (
-                  <div
-                    style={{
-                      width: 80,
-                      height: 80,
-                      borderRadius: 10,
-                      border: "2px dashed #d1d5db",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      color: "#9ca3af",
-                      fontSize: 11,
-                      flexShrink: 0,
-                      background: "#f9fafb",
-                    }}
-                  >
-                    No Logo
-                  </div>
-                )}
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <input
-                    ref={logoRef}
-                    type="file"
-                    accept="image/*"
-                    style={{ display: "none" }}
-                    onChange={handleLogoUpload}
-                  />
-                  <button
-                    type="button"
-                    className="erp-btn erp-btn-outline"
-                    onClick={() => logoRef.current?.click()}
-                    disabled={uploadingLogo}
-                  >
-                    <Upload size={14} />
-                    {uploadingLogo ? "Uploading..." : "Upload Logo"}
-                  </button>
-                  <div style={{ fontSize: 11, color: "#9ca3af", marginTop: 6 }}>
-                    PNG, JPG, SVG • Max 2MB
+        {/* 1. COMPANY SETTINGS */}
+        {activeTab === "company" && (
+          <SectionCard
+            icon={Building2}
+            title="Company Settings"
+            subtitle="Company details, work hours, office geo-fence, and working days"
+          >
+            <div className="row g-3">
+              <div className="col-12">
+                <label className="erp-label">Company Name</label>
+                <input
+                  className="erp-input"
+                  value={company.company_name}
+                  onChange={(e) =>
+                    setCompany({ ...company, company_name: e.target.value })
+                  }
+                />
+              </div>
+
+              <div className="col-12">
+                <label className="erp-label">Company Logo</label>
+                <div className="d-flex align-items-center gap-3 flex-wrap">
+                  {company.company_logo_url ? (
+                    <div
+                      style={{
+                        width: 80,
+                        height: 80,
+                        borderRadius: 10,
+                        border: "1px solid var(--border)",
+                        background: `#fff url(${getLogoUrl(
+                          company.company_logo_url
+                        )}) center/contain no-repeat`,
+                        flexShrink: 0,
+                      }}
+                    />
+                  ) : (
+                    <div
+                      style={{
+                        width: 80,
+                        height: 80,
+                        borderRadius: 10,
+                        border: "2px dashed #d1d5db",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        color: "#9ca3af",
+                        fontSize: 11,
+                        flexShrink: 0,
+                        background: "#f9fafb",
+                      }}
+                    >
+                      No Logo
+                    </div>
+                  )}
+                  <div style={{ minWidth: 0, flex: 1 }}>
+                    <input
+                      ref={logoRef}
+                      type="file"
+                      accept="image/*"
+                      style={{ display: "none" }}
+                      onChange={handleLogoUpload}
+                    />
+                    <button
+                      type="button"
+                      className="erp-btn erp-btn-outline"
+                      onClick={() => logoRef.current?.click()}
+                      disabled={uploadingLogo}
+                    >
+                      <Upload size={14} />
+                      {uploadingLogo ? "Uploading..." : "Upload Logo"}
+                    </button>
+                    <div style={{ fontSize: 11, color: "#9ca3af", marginTop: 6 }}>
+                      PNG, JPG, SVG • Max 2MB
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
 
-            <div className="col-12">
-              <label className="erp-label">Company Address</label>
-              <textarea
-                className="erp-input"
-                rows={2}
-                placeholder="Full address (used on payslip header)"
-                value={company.company_address || ""}
-                onChange={(e) =>
-                  setCompany({ ...company, company_address: e.target.value })
-                }
-                style={{ resize: "vertical" }}
-              />
-            </div>
+              <div className="col-12">
+                <label className="erp-label">Company Address</label>
+                <textarea
+                  className="erp-input"
+                  rows={2}
+                  placeholder="Full address (used on payslip header)"
+                  value={company.company_address || ""}
+                  onChange={(e) =>
+                    setCompany({ ...company, company_address: e.target.value })
+                  }
+                  style={{ resize: "vertical" }}
+                />
+              </div>
 
-            <div className="col-12 col-md-6">
-              <label className="erp-label">Tagline</label>
-              <input
-                className="erp-input"
-                placeholder="e.g., Grow Together"
-                value={company.company_tagline || ""}
-                onChange={(e) =>
-                  setCompany({ ...company, company_tagline: e.target.value })
-                }
-              />
-            </div>
+              <div className="col-12 col-md-6">
+                <label className="erp-label">Tagline</label>
+                <input
+                  className="erp-input"
+                  placeholder="e.g., Grow Together"
+                  value={company.company_tagline || ""}
+                  onChange={(e) =>
+                    setCompany({ ...company, company_tagline: e.target.value })
+                  }
+                />
+              </div>
 
-            <div className="col-12 col-md-6">
-              <label className="erp-label">Footer Text</label>
-              <input
-                className="erp-input"
-                placeholder="e.g., Innovative Technology | Better Business"
-                value={company.company_footer || ""}
-                onChange={(e) =>
-                  setCompany({ ...company, company_footer: e.target.value })
-                }
-              />
-            </div>
+              <div className="col-12 col-md-6">
+                <label className="erp-label">Footer Text</label>
+                <input
+                  className="erp-input"
+                  placeholder="e.g., Innovative Technology | Better Business"
+                  value={company.company_footer || ""}
+                  onChange={(e) =>
+                    setCompany({ ...company, company_footer: e.target.value })
+                  }
+                />
+              </div>
 
-            <div className="col-12 col-md-6">
-              <label className="erp-label">Signatory Name</label>
-              <input
-                className="erp-input"
-                placeholder="e.g., Priya S"
-                value={company.signatory_name || ""}
-                onChange={(e) =>
-                  setCompany({ ...company, signatory_name: e.target.value })
-                }
-              />
-            </div>
+              <div className="col-12 col-md-6">
+                <label className="erp-label">Signatory Name</label>
+                <input
+                  className="erp-input"
+                  placeholder="e.g., Priya S"
+                  value={company.signatory_name || ""}
+                  onChange={(e) =>
+                    setCompany({ ...company, signatory_name: e.target.value })
+                  }
+                />
+              </div>
 
-            <div className="col-12 col-md-6">
-              <label className="erp-label">Signatory Title</label>
-              <input
-                className="erp-input"
-                placeholder="e.g., Authorized Signatory"
-                value={company.signatory_title || ""}
-                onChange={(e) =>
-                  setCompany({ ...company, signatory_title: e.target.value })
-                }
-              />
-            </div>
+              <div className="col-12 col-md-6">
+                <label className="erp-label">Signatory Title</label>
+                <input
+                  className="erp-input"
+                  placeholder="e.g., Authorized Signatory"
+                  value={company.signatory_title || ""}
+                  onChange={(e) =>
+                    setCompany({ ...company, signatory_title: e.target.value })
+                  }
+                />
+              </div>
 
-            <div className="col-12 col-md-6">
-              <label className="erp-label">Work Start Time</label>
-              <input
-                type="time"
-                className="erp-input"
-                value={company.work_start_time}
-                onChange={(e) =>
-                  setCompany({ ...company, work_start_time: e.target.value })
-                }
-              />
-              <small style={{ color: "#9ca3af", fontSize: 11 }}>
-                Default for employees without a shift
-              </small>
-            </div>
+              <div className="col-12 col-md-6">
+                <label className="erp-label">Work Start Time</label>
+                <input
+                  type="time"
+                  className="erp-input"
+                  value={company.work_start_time}
+                  onChange={(e) =>
+                    setCompany({ ...company, work_start_time: e.target.value })
+                  }
+                />
+                <small style={{ color: "#9ca3af", fontSize: 11 }}>
+                  Default for employees without a shift
+                </small>
+              </div>
 
-            <div className="col-12 col-md-6">
-              <label className="erp-label">Work End Time</label>
-              <input
-                type="time"
-                className="erp-input"
-                value={company.work_end_time}
-                onChange={(e) =>
-                  setCompany({ ...company, work_end_time: e.target.value })
-                }
-              />
-              <small style={{ color: "#9ca3af", fontSize: 11 }}>
-                Default for employees without a shift
-              </small>
-            </div>
+              <div className="col-12 col-md-6">
+                <label className="erp-label">Work End Time</label>
+                <input
+                  type="time"
+                  className="erp-input"
+                  value={company.work_end_time}
+                  onChange={(e) =>
+                    setCompany({ ...company, work_end_time: e.target.value })
+                  }
+                />
+                <small style={{ color: "#9ca3af", fontSize: 11 }}>
+                  Default for employees without a shift
+                </small>
+              </div>
 
-            <div className="col-12 col-md-6">
-              <label className="erp-label">Grace Period (Minutes)</label>
-              <input
-                type="number"
-                className="erp-input"
-                min={0}
-                max={60}
-                value={company.grace_period_minutes}
-                onChange={(e) =>
-                  setCompany({
-                    ...company,
-                    grace_period_minutes: parseInt(e.target.value) || 0,
-                  })
-                }
-              />
-              <small style={{ color: "#9ca3af", fontSize: 11 }}>
-                Extra minutes allowed before marking as late
-              </small>
-            </div>
-            <div className="col-12 col-md-6">
-              <label className="erp-label">Notice Period (Days)</label>
-              <input
-                type="number"
-                className="erp-input"
-                min={1}
-                max={180}
-                value={company.notice_period_days || 15}
-                onChange={(e) =>
-                  setCompany({
-                    ...company,
-                    notice_period_days: parseInt(e.target.value) || 15,
-                  })
-                }
-                style={{ fontFamily: FONT }}
-              />
-              <small style={{ color: "#9ca3af", fontSize: 11 }}>
-                Minimum notice period for employee resignations
-              </small>
-              {company.notice_period_days > 0 && (
+              <div className="col-12 col-md-6">
+                <label className="erp-label">Grace Period (Minutes)</label>
+                <input
+                  type="number"
+                  className="erp-input"
+                  min={0}
+                  max={60}
+                  value={company.grace_period_minutes}
+                  onChange={(e) =>
+                    setCompany({
+                      ...company,
+                      grace_period_minutes: parseInt(e.target.value) || 0,
+                    })
+                  }
+                />
+                <small style={{ color: "#9ca3af", fontSize: 11 }}>
+                  Extra minutes allowed before marking as late
+                </small>
+              </div>
+
+              <div className="col-12 col-md-6">
+                <label className="erp-label">Notice Period (Days)</label>
+                <input
+                  type="number"
+                  className="erp-input"
+                  min={1}
+                  max={180}
+                  value={company.notice_period_days || 15}
+                  onChange={(e) =>
+                    setCompany({
+                      ...company,
+                      notice_period_days: parseInt(e.target.value) || 15,
+                    })
+                  }
+                  style={{ fontFamily: FONT }}
+                />
+                <small style={{ color: "#9ca3af", fontSize: 11 }}>
+                  Minimum notice period for employee resignations
+                </small>
+                {company.notice_period_days > 0 && (
+                  <div
+                    style={{
+                      marginTop: 6,
+                      fontSize: 11,
+                      color: "#4f46e5",
+                      fontWeight: 600,
+                      fontFamily: FONT,
+                    }}
+                  >
+                    📋 Employees must serve {company.notice_period_days} days from
+                    resignation date
+                  </div>
+                )}
+              </div>
+
+              <div className="col-12 mt-3">
                 <div
                   style={{
-                    marginTop: 6,
-                    fontSize: 11,
-                    color: "#4f46e5",
-                    fontWeight: 600,
-                    fontFamily: FONT,
+                    padding: 14,
+                    background: "#f0f9ff",
+                    borderRadius: 10,
+                    border: "1px solid #bae6fd",
                   }}
                 >
-                  📋 Employees must serve {company.notice_period_days} days from
-                  resignation date
-                </div>
-              )}
-            </div>
+                  <div
+                    style={{
+                      fontSize: 12,
+                      fontWeight: 700,
+                      color: "#0369a1",
+                      textTransform: "uppercase",
+                      letterSpacing: 0.5,
+                      marginBottom: 10,
+                    }}
+                  >
+                    📍 Office Location (Geo-fencing)
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 12,
+                      color: "#0c4a6e",
+                      marginBottom: 12,
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    Office employees can only check-in within this radius. Turn ON Accidental Work From Home for a single day to mark office employees as Accidental WFH and bypass radius check; turn OFF to restore normal radius check.
+                  </div>
 
-            {/* ? NEW: Location Settings */}
-            <div className="col-12 mt-3">
+                  <div
+                    style={{
+                      padding: "10px 12px",
+                      background: "#ffffff",
+                      borderRadius: 8,
+                      border: "1px solid #bae6fd",
+                      marginBottom: 12,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      gap: 12,
+                      flexWrap: "wrap",
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: 12.5, fontWeight: 700, color: "#0f172a" }}>
+                        Accidental Work From Home
+                      </div>
+                      <div style={{ fontSize: 11.5, color: "#64748b" }}>
+                        {Boolean(company.allow_wfh_access)
+                          ? "ON — Office-mode employees get Accidental WFH for today & radius check is off."
+                          : "OFF — Normal geo-fencing radius check is active for office employees."}
+                      </div>
+                    </div>
+                    <label style={{ display: "inline-flex", alignItems: "center", gap: 8, cursor: "pointer", margin: 0 }}>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(company.allow_wfh_access)}
+                        onChange={(e) =>
+                          setCompany({ ...company, allow_wfh_access: e.target.checked })
+                        }
+                        style={{ width: 16, height: 16, accentColor: "#0284c7" }}
+                      />
+                      <span style={{ fontSize: 12, fontWeight: 700, color: Boolean(company.allow_wfh_access) ? "#059669" : "#64748b" }}>
+                        {Boolean(company.allow_wfh_access) ? "ON" : "OFF"}
+                      </span>
+                    </label>
+                  </div>
+
+                  <div className="row g-3">
+                    <div className="col-12 col-md-4">
+                      <label className="erp-label">Company Latitude</label>
+                      <input
+                        type="number"
+                        step="0.000001"
+                        className="erp-input"
+                        value={company.company_latitude || ""}
+                        onChange={(e) =>
+                          setCompany({ ...company, company_latitude: e.target.value })
+                        }
+                        placeholder="e.g., 10.794941"
+                      />
+                    </div>
+                    <div className="col-12 col-md-4">
+                      <label className="erp-label">Company Longitude</label>
+                      <input
+                        type="number"
+                        step="0.000001"
+                        className="erp-input"
+                        value={company.company_longitude || ""}
+                        onChange={(e) =>
+                          setCompany({ ...company, company_longitude: e.target.value })
+                        }
+                        placeholder="e.g., 78.680983"
+                      />
+                    </div>
+                    <div className="col-12 col-md-4">
+                      <label className="erp-label">
+                        Allowed Radius ({radiusUnit === "km" ? "KM" : "Meters"})
+                      </label>
+                      <div style={{ display: "flex", gap: 8 }}>
+                        <input
+                          type="number"
+                          step={radiusUnit === "km" ? "0.1" : "10"}
+                          min="0"
+                          className="erp-input"
+                          value={radiusInput}
+                          onChange={(e) => handleRadiusInputChange(e.target.value)}
+                          placeholder={radiusUnit === "km" ? "e.g., 1.5" : "e.g., 200"}
+                          style={{ flex: 1 }}
+                        />
+                        <select
+                          className="erp-input"
+                          value={radiusUnit}
+                          onChange={(e) => handleRadiusUnitChange(e.target.value)}
+                          style={{ width: 105, fontWeight: 600 }}
+                        >
+                          <option value="m">Meters</option>
+                          <option value="km">KM</option>
+                        </select>
+                      </div>
+                      {Number(company.allowed_radius_meters || 0) > 0 && (
+                        <small style={{ color: "#0369a1", fontSize: 11, fontWeight: 600 }}>
+                          {radiusUnit === "km"
+                            ? `= ${Number(company.allowed_radius_meters).toLocaleString("en-IN")} meters`
+                            : `= ${(Number(company.allowed_radius_meters) / 1000).toFixed(2)} km`}
+                        </small>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div className="col-12">
+                <label className="erp-label">Working Days</label>
+                <div className="settings-day-grid">
+                  {WORKING_DAYS.map((d) => {
+                    const active = company.working_days.includes(d);
+                    return (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => toggleDay(d)}
+                        className="erp-btn settings-day-btn"
+                        style={{
+                          background: active ? "var(--primary)" : "white",
+                          color: active ? "white" : "#6b7280",
+                          border: `1px solid ${
+                            active ? "var(--primary)" : "#e5e7eb"
+                          }`,
+                        }}
+                      >
+                        {active && <CheckCircle2 size={12} />}
+                        {d}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="col-12 d-flex justify-content-end">
+                <button
+                  className="erp-btn erp-btn-primary"
+                  onClick={handleCompanySave}
+                  disabled={companySaving}
+                >
+                  <Save size={14} />
+                  {companySaving ? "Saving..." : "Save Company Settings"}
+                </button>
+              </div>
+            </div>
+          </SectionCard>
+        )}
+
+        {/* 2. SHIFT MANAGEMENT */}
+        {activeTab === "shifts" && (
+          <SectionCard
+            icon={Clock}
+            title="Shift Management"
+            subtitle="Define work shifts and assign to employees"
+          >
+            <InfoBanner tone="cyan">
+              <strong>How it works:</strong> Create shifts with start/end times.
+              Assign a shift to each employee. Attendance late/early calculations
+              use the employee's assigned shift.
+            </InfoBanner>
+
+            {shiftsLoading ? (
+              <div
+                className="text-center py-4"
+                style={{ color: "#6b7280", fontSize: 13 }}
+              >
+                <div className="spinner-border spinner-border-sm me-2" />
+                Loading shifts...
+              </div>
+            ) : (
+              <>
+                {isMobile ? (
+                  <div className="settings-card-list">
+                    {shifts.map((s, idx) => (
+                      <div key={s._id} className="settings-mini-card">
+                        <div className="settings-mini-card-head">
+                          <div>
+                            <div className="settings-mini-card-title">
+                              {idx + 1}. {s.name}
+                            </div>
+                          </div>
+                          <div className="settings-mini-card-actions">
+                            <button
+                              type="button"
+                              className="settings-icon-btn"
+                              onClick={() => openEditShift(s)}
+                              style={{ background: "#eef2ff", color: "#4f46e5" }}
+                            >
+                              <Pencil size={12} /> Edit
+                            </button>
+                            <button
+                              type="button"
+                              className="settings-icon-btn"
+                              onClick={() => handleShiftDelete(s)}
+                              style={{ background: "#fee2e2", color: "#dc2626" }}
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </div>
+                        </div>
+                        <div className="settings-mini-card-row">
+                          <span className="settings-mini-card-label">Start</span>
+                          <span className="settings-mini-card-value">
+                            {formatTime12(s.start_time)}
+                          </span>
+                        </div>
+                        <div className="settings-mini-card-row">
+                          <span className="settings-mini-card-label">End</span>
+                          <span className="settings-mini-card-value">
+                            {formatTime12(s.end_time)}
+                          </span>
+                        </div>
+                        <div className="settings-mini-card-row">
+                          <span className="settings-mini-card-label">
+                            Grace Period
+                          </span>
+                          <span className="settings-mini-card-value">
+                            {s.grace_period_minutes} min
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                    {shifts.length === 0 && (
+                      <div
+                        className="text-center"
+                        style={{ color: "#9ca3af", padding: 20, fontSize: 13 }}
+                      >
+                        No shifts yet. Click "Add Shift".
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="table-responsive">
+                    <table
+                      className="table align-middle"
+                      style={{ fontSize: 13, marginBottom: 0 }}
+                    >
+                      <thead>
+                        <tr
+                          style={{
+                            background: "#f8fafc",
+                            fontSize: 11,
+                            color: "#64748b",
+                            textTransform: "uppercase",
+                            letterSpacing: 0.4,
+                          }}
+                        >
+                          <th style={{ width: 40 }}>#</th>
+                          <th>Shift Name</th>
+                          <th>Start Time</th>
+                          <th>End Time</th>
+                          <th>Grace (min)</th>
+                          <th style={{ width: 100 }}>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {shifts.map((s, idx) => (
+                          <tr key={s._id}>
+                            <td style={{ color: "#94a3b8", fontWeight: 600 }}>
+                              {idx + 1}
+                            </td>
+                            <td style={{ fontWeight: 600 }}>{s.name}</td>
+                            <td style={{ fontWeight: 600, color: "#0f172a" }}>
+                              {formatTime12(s.start_time)}
+                            </td>
+                            <td style={{ fontWeight: 600, color: "#0f172a" }}>
+                              {formatTime12(s.end_time)}
+                            </td>
+                            <td>{s.grace_period_minutes}</td>
+                            <td>
+                              <div className="d-flex gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditShift(s)}
+                                  title="Edit"
+                                  style={{
+                                    background: "#eef2ff",
+                                    border: "none",
+                                    color: "#4f46e5",
+                                    borderRadius: 6,
+                                    padding: "5px 8px",
+                                    cursor: "pointer",
+                                  }}
+                                >
+                                  <Pencil size={12} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleShiftDelete(s)}
+                                  title="Deactivate"
+                                  style={{
+                                    background: "#fee2e2",
+                                    border: "none",
+                                    color: "#dc2626",
+                                    borderRadius: 6,
+                                    padding: "5px 8px",
+                                    cursor: "pointer",
+                                  }}
+                                >
+                                  <Trash2 size={12} />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                        {shifts.length === 0 && (
+                          <tr>
+                            <td
+                              colSpan={6}
+                              className="text-center"
+                              style={{ color: "#9ca3af", padding: 20 }}
+                            >
+                              No shifts yet. Click "Add Shift".
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <div className="d-flex justify-content-end mt-3">
+                  <button
+                    type="button"
+                    className="erp-btn erp-btn-primary"
+                    onClick={openAddShift}
+                  >
+                    <Plus size={14} /> Add Shift
+                  </button>
+                </div>
+              </>
+            )}
+          </SectionCard>
+        )}
+
+        {/* 3. INSURANCE MANAGEMENT */}
+        {activeTab === "insurance" && (
+          <SectionCard
+            icon={Shield}
+            title="Insurance Management"
+            subtitle="Define insurance types and assign to employees"
+          >
+            <InfoBanner tone="green">
+              <strong>How it works:</strong> Create insurance types with annual
+              amount. Assign insurance to employee when adding. Monthly premium
+              auto-calculated (Annual ÷ 12) and deducted in payroll.
+            </InfoBanner>
+
+            {insurancesLoading ? (
+              <div
+                className="text-center py-4"
+                style={{ color: "#6b7280", fontSize: 13 }}
+              >
+                <div className="spinner-border spinner-border-sm me-2" />
+                Loading insurances...
+              </div>
+            ) : (
+              <>
+                {isMobile ? (
+                  <div className="settings-card-list">
+                    {insurances.map((ins, idx) => (
+                      <div key={ins._id} className="settings-mini-card">
+                        <div className="settings-mini-card-head">
+                          <div style={{ minWidth: 0 }}>
+                            <div className="settings-mini-card-title">
+                              {idx + 1}. {ins.name}
+                            </div>
+                            {ins.description && (
+                              <div className="settings-mini-card-sub">
+                                {ins.description}
+                              </div>
+                            )}
+                          </div>
+                          <div className="settings-mini-card-actions">
+                            <button
+                              type="button"
+                              className="settings-icon-btn"
+                              onClick={() => openEditInsurance(ins)}
+                              style={{ background: "#eef2ff", color: "#4f46e5" }}
+                            >
+                              <Pencil size={12} /> Edit
+                            </button>
+                            <button
+                              type="button"
+                              className="settings-icon-btn"
+                              onClick={() => handleInsuranceDelete(ins)}
+                              style={{ background: "#fee2e2", color: "#dc2626" }}
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </div>
+                        </div>
+                        <div className="settings-mini-card-row">
+                          <span className="settings-mini-card-label">
+                            Annual
+                          </span>
+                          <span className="settings-mini-card-value">
+                            ₹{Number(ins.annual_amount || 0).toLocaleString("en-IN")}
+                          </span>
+                        </div>
+                        <div className="settings-mini-card-row">
+                          <span className="settings-mini-card-label">
+                            Monthly
+                          </span>
+                          <span
+                            className="settings-mini-card-value"
+                            style={{ color: "#059669" }}
+                          >
+                            ₹{(Number(ins.annual_amount || 0) / 12).toLocaleString(
+                              "en-IN",
+                              { maximumFractionDigits: 2 }
+                            )}
+                          </span>
+                        </div>
+                        <div className="settings-mini-card-row">
+                          <span className="settings-mini-card-label">
+                            Employees
+                          </span>
+                          <span className="erp-badge erp-badge-blue">
+                            {ins.employee_count || 0}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                    {insurances.length === 0 && (
+                      <div
+                        className="text-center"
+                        style={{ color: "#9ca3af", padding: 20, fontSize: 13 }}
+                      >
+                        No insurances yet. Click "Add Insurance".
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="table-responsive">
+                    <table
+                      className="table align-middle"
+                      style={{ fontSize: 13, marginBottom: 0 }}
+                    >
+                      <thead>
+                        <tr
+                          style={{
+                            background: "#f8fafc",
+                            fontSize: 11,
+                            color: "#64748b",
+                            textTransform: "uppercase",
+                            letterSpacing: 0.4,
+                          }}
+                        >
+                          <th style={{ width: 40 }}>#</th>
+                          <th>Name</th>
+                          <th>Annual Amount (₹)</th>
+                          <th>Monthly (₹)</th>
+                          <th>Employees</th>
+                          <th style={{ width: 100 }}>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {insurances.map((ins, idx) => (
+                          <tr key={ins._id}>
+                            <td style={{ color: "#94a3b8", fontWeight: 600 }}>
+                              {idx + 1}
+                            </td>
+                            <td>
+                              <div style={{ fontWeight: 600 }}>{ins.name}</div>
+                              {ins.description && (
+                                <div
+                                  style={{
+                                    fontSize: 11.5,
+                                    color: "#94a3b8",
+                                    marginTop: 2,
+                                  }}
+                                >
+                                  {ins.description}
+                                </div>
+                              )}
+                            </td>
+                            <td style={{ fontWeight: 600, color: "#0f172a" }}>
+                              ₹{Number(ins.annual_amount || 0).toLocaleString("en-IN")}
+                            </td>
+                            <td style={{ fontWeight: 600, color: "#059669" }}>
+                              ₹{(Number(ins.annual_amount || 0) / 12).toLocaleString(
+                                "en-IN",
+                                { maximumFractionDigits: 2 }
+                              )}
+                            </td>
+                            <td>
+                              <span className="erp-badge erp-badge-blue">
+                                {ins.employee_count || 0}
+                              </span>
+                            </td>
+                            <td>
+                              <div className="d-flex gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditInsurance(ins)}
+                                  title="Edit"
+                                  style={{
+                                    background: "#eef2ff",
+                                    border: "none",
+                                    color: "#4f46e5",
+                                    borderRadius: 6,
+                                    padding: "5px 8px",
+                                    cursor: "pointer",
+                                  }}
+                                >
+                                  <Pencil size={12} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleInsuranceDelete(ins)}
+                                  title="Delete"
+                                  style={{
+                                    background: "#fee2e2",
+                                    border: "none",
+                                    color: "#dc2626",
+                                    borderRadius: 6,
+                                    padding: "5px 8px",
+                                    cursor: "pointer",
+                                  }}
+                                >
+                                  <Trash2 size={12} />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                        {insurances.length === 0 && (
+                          <tr>
+                            <td
+                              colSpan={6}
+                              className="text-center"
+                              style={{ color: "#9ca3af", padding: 20 }}
+                            >
+                              No insurances yet. Click "Add Insurance".
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <div className="d-flex justify-content-end mt-3">
+                  <button
+                    type="button"
+                    className="erp-btn erp-btn-primary"
+                    onClick={openAddInsurance}
+                  >
+                    <Plus size={14} /> Add Insurance
+                  </button>
+                </div>
+              </>
+            )}
+          </SectionCard>
+        )}
+
+        {/* 4. PAYROLL STRUCTURE & PT SLABS */}
+        {activeTab === "payroll" && (
+          <>
+            <SectionCard
+              icon={Wallet}
+              title="Payroll Structure"
+              subtitle="Salary breakup applied to all employees"
+            >
+              <InfoBanner tone="blue">
+                <strong>How it works:</strong> When you add an employee, enter only
+                their <strong>Total Monthly Salary</strong>. The system
+                auto-calculates Basic, HRA, Special Allowance, and Professional Tax
+                using these settings.
+              </InfoBanner>
+
+              <div className="row g-3">
+                <div className="col-6 col-md-3">
+                  <label className="erp-label">Basic % of Total</label>
+                  <input
+                    type="number"
+                    className="erp-input"
+                    step="0.5"
+                    min="0"
+                    max="100"
+                    value={company.basic_percent}
+                    onChange={(e) =>
+                      setCompany({
+                        ...company,
+                        basic_percent: parseFloat(e.target.value) || 0,
+                      })
+                    }
+                  />
+                </div>
+                <div className="col-6 col-md-3">
+                  <label className="erp-label">HRA % of Basic</label>
+                  <input
+                    type="number"
+                    className="erp-input"
+                    step="0.5"
+                    min="0"
+                    max="100"
+                    value={company.hra_percent_of_basic}
+                    onChange={(e) =>
+                      setCompany({
+                        ...company,
+                        hra_percent_of_basic: parseFloat(e.target.value) || 0,
+                      })
+                    }
+                  />
+                </div>
+                <div className="col-6 col-md-3">
+                  <label className="erp-label">PF % of Basic</label>
+                  <input
+                    type="number"
+                    className="erp-input"
+                    step="0.1"
+                    min="0"
+                    max="50"
+                    value={company.pf_percent}
+                    onChange={(e) =>
+                      setCompany({
+                        ...company,
+                        pf_percent: parseFloat(e.target.value) || 0,
+                      })
+                    }
+                  />
+                </div>
+                <div className="col-6 col-md-3">
+                  <label className="erp-label">ESI % of Gross</label>
+                  <input
+                    type="number"
+                    className="erp-input"
+                    step="0.01"
+                    min="0"
+                    max="10"
+                    value={company.esi_percent}
+                    onChange={(e) =>
+                      setCompany({
+                        ...company,
+                        esi_percent: parseFloat(e.target.value) || 0,
+                      })
+                    }
+                  />
+                </div>
+                <div className="col-6 col-md-3">
+                  <label className="erp-label">TDS % of Gross</label>
+                  <input
+                    type="number"
+                    className="erp-input"
+                    step="0.1"
+                    min="0"
+                    max="50"
+                    value={company.tds_percent}
+                    onChange={(e) =>
+                      setCompany({
+                        ...company,
+                        tds_percent: parseFloat(e.target.value) || 0,
+                      })
+                    }
+                  />
+                </div>
+
+                <div className="col-12">
+                  <div
+                    style={{
+                      marginTop: 8,
+                      padding: 14,
+                      background: "#f0f9ff",
+                      borderRadius: 10,
+                      border: "1px solid #bae6fd",
+                    }}
+                  >
+                    <div
+                      style={{
+                        fontSize: 12,
+                        fontWeight: 700,
+                        color: "#0369a1",
+                        textTransform: "uppercase",
+                        letterSpacing: 0.5,
+                        marginBottom: 6,
+                      }}
+                    >
+                      📅 PT Deduction Months
+                    </div>
+                    <div
+                      style={{
+                        fontSize: 12,
+                        color: "#0c4a6e",
+                        marginBottom: 12,
+                        lineHeight: 1.5,
+                      }}
+                    >
+                      Professional Tax will be deducted{" "}
+                      <strong>only in these months</strong> (6-month cycle).
+                      Default: <strong>April</strong> and <strong>October</strong>.
+                    </div>
+
+                    <div className="settings-month-grid">
+                      {MONTHS_SHORT.map((label, idx) => {
+                        const monthNum = idx + 1;
+                        const active = (
+                          company.pt_deduction_months || []
+                        ).includes(monthNum);
+                        return (
+                          <button
+                            key={monthNum}
+                            type="button"
+                            onClick={() => togglePTMonth(monthNum)}
+                            className="erp-btn settings-month-btn"
+                            style={{
+                              background: active ? "#0369a1" : "white",
+                              color: active ? "white" : "#0369a1",
+                              border: `1px solid ${
+                                active ? "#0369a1" : "#bae6fd"
+                              }`,
+                            }}
+                          >
+                            {active && "✓ "}
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {(company.pt_deduction_months || []).length === 0 && (
+                      <div
+                        style={{
+                          marginTop: 10,
+                          padding: 8,
+                          background: "#fef2f2",
+                          borderRadius: 6,
+                          border: "1px solid #fecaca",
+                          fontSize: 11.5,
+                          color: "#991b1b",
+                        }}
+                      >
+                        ⚠️ At least one month must be selected for PT deduction.
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
               <div
                 style={{
+                  marginTop: 16,
                   padding: 14,
-                  background: "#f0f9ff",
+                  background: "#f8fafc",
+                  border: "1px solid #e2e8f0",
                   borderRadius: 10,
-                  border: "1px solid #bae6fd",
                 }}
               >
                 <div
                   style={{
-                    fontSize: 12,
+                    fontSize: 11,
                     fontWeight: 700,
-                    color: "#0369a1",
+                    color: "#64748b",
                     textTransform: "uppercase",
                     letterSpacing: 0.5,
                     marginBottom: 10,
                   }}
                 >
-                  📍 Office Location (Geo-fencing)
+                  Live Preview • If Total Salary is ₹15,000
                 </div>
-                <div
-                  style={{
-                    fontSize: 12,
-                    color: "#0c4a6e",
-                    marginBottom: 12,
-                    lineHeight: 1.5,
-                  }}
-                >
-                  Office employees can only check-in within this radius. Turn ON Accidental Work From Home for a single day to mark office employees as Accidental WFH and bypass radius check; turn OFF to restore normal radius check.
-                </div>
-
-                <div
-                  style={{
-                    padding: "10px 12px",
-                    background: "#ffffff",
-                    borderRadius: 8,
-                    border: "1px solid #bae6fd",
-                    marginBottom: 12,
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 12,
-                    flexWrap: "wrap",
-                  }}
-                >
-                  <div>
-                    <div style={{ fontSize: 12.5, fontWeight: 700, color: "#0f172a" }}>
-                      Accidental Work From Home
-                    </div>
-                    <div style={{ fontSize: 11.5, color: "#64748b" }}>
-                      {Boolean(company.allow_wfh_access)
-                        ? "ON — Office-mode employees get Accidental WFH for today & radius check is off."
-                        : "OFF — Normal geo-fencing radius check is active for office employees."}
-                    </div>
+                <div className="row g-2">
+                  <div className="col-6 col-md-3">
+                    <MiniBox label="Basic" value={`₹${previewBasic.toFixed(0)}`} />
                   </div>
-                  <label style={{ display: "inline-flex", alignItems: "center", gap: 8, cursor: "pointer", margin: 0 }}>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(company.allow_wfh_access)}
-                      onChange={(e) =>
-                        setCompany({ ...company, allow_wfh_access: e.target.checked })
-                      }
-                      style={{ width: 16, height: 16, accentColor: "#0284c7" }}
-                    />
-                    <span style={{ fontSize: 12, fontWeight: 700, color: Boolean(company.allow_wfh_access) ? "#059669" : "#64748b" }}>
-                      {Boolean(company.allow_wfh_access) ? "ON" : "OFF"}
-                    </span>
-                  </label>
-                </div>
-
-                <div className="row g-3">
-                  <div className="col-12 col-md-4">
-                    <label className="erp-label">Company Latitude</label>
-                    <input
-                      type="number"
-                      step="0.000001"
-                      className="erp-input"
-                      value={company.company_latitude || ""}
-                      onChange={(e) =>
-                        setCompany({ ...company, company_latitude: e.target.value })
-                      }
-                      placeholder="e.g., 10.794941"
+                  <div className="col-6 col-md-3">
+                    <MiniBox label="HRA" value={`₹${previewHra.toFixed(0)}`} />
+                  </div>
+                  <div className="col-6 col-md-3">
+                    <MiniBox
+                      label="Special"
+                      value={`₹${previewSpecial.toFixed(0)}`}
                     />
                   </div>
-                  <div className="col-12 col-md-4">
-                    <label className="erp-label">Company Longitude</label>
-                    <input
-                      type="number"
-                      step="0.000001"
-                      className="erp-input"
-                      value={company.company_longitude || ""}
-                      onChange={(e) =>
-                        setCompany({ ...company, company_longitude: e.target.value })
-                      }
-                      placeholder="e.g., 78.680983"
-                    />
-                  </div>
-                  <div className="col-12 col-md-4">
-                    <label className="erp-label">
-                      Allowed Radius ({radiusUnit === "km" ? "KM" : "Meters"})
-                    </label>
-                    <div style={{ display: "flex", gap: 8 }}>
-                      <input
-                        type="number"
-                        step={radiusUnit === "km" ? "0.1" : "10"}
-                        min="0"
-                        className="erp-input"
-                        value={radiusInput}
-                        onChange={(e) => handleRadiusInputChange(e.target.value)}
-                        placeholder={radiusUnit === "km" ? "e.g., 1.5" : "e.g., 200"}
-                        style={{ flex: 1 }}
-                      />
-                      <select
-                        className="erp-input"
-                        value={radiusUnit}
-                        onChange={(e) => handleRadiusUnitChange(e.target.value)}
-                        style={{ width: 105, fontWeight: 600 }}
-                      >
-                        <option value="m">Meters</option>
-                        <option value="km">KM</option>
-                      </select>
-                    </div>
-                    {Number(company.allowed_radius_meters || 0) > 0 && (
-                      <small style={{ color: "#0369a1", fontSize: 11, fontWeight: 600 }}>
-                        {radiusUnit === "km"
-                          ? `= ${Number(company.allowed_radius_meters).toLocaleString("en-IN")} meters`
-                          : `= ${(Number(company.allowed_radius_meters) / 1000).toFixed(2)} km`}
-                      </small>
-                    )}
+                  <div className="col-6 col-md-3">
+                    <MiniBox label="Total" value={`₹${previewTotal}`} highlight />
                   </div>
                 </div>
               </div>
-            </div>
 
-            <div className="col-12">
-              <label className="erp-label">Working Days</label>
-              <div className="settings-day-grid">
-                {WORKING_DAYS.map((d) => {
-                  const active = company.working_days.includes(d);
-                  return (
-                    <button
-                      key={d}
-                      type="button"
-                      onClick={() => toggleDay(d)}
-                      className="erp-btn settings-day-btn"
-                      style={{
-                        background: active ? "var(--primary)" : "white",
-                        color: active ? "white" : "#6b7280",
-                        border: `1px solid ${
-                          active ? "var(--primary)" : "#e5e7eb"
-                        }`,
-                      }}
-                    >
-                      {active && <CheckCircle2 size={12} />}
-                      {d}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="col-12 d-flex justify-content-end">
-              <button
-                className="erp-btn erp-btn-primary"
-                onClick={handleCompanySave}
-                disabled={companySaving}
-              >
-                <Save size={14} />
-                {companySaving ? "Saving..." : "Save Company Settings"}
-              </button>
-            </div>
-          </div>
-        </SectionCard>
-
-        {/* SHIFT MANAGEMENT */}
-        <SectionCard
-          icon={Clock}
-          title="Shift Management"
-          subtitle="Define work shifts and assign to employees"
-        >
-          <InfoBanner tone="cyan">
-            <strong>How it works:</strong> Create shifts with start/end times.
-            Assign a shift to each employee. Attendance late/early calculations
-            use the employee's assigned shift.
-          </InfoBanner>
-
-          {shiftsLoading ? (
-            <div
-              className="text-center py-4"
-              style={{ color: "#6b7280", fontSize: 13 }}
-            >
-              <div className="spinner-border spinner-border-sm me-2" />
-              Loading shifts...
-            </div>
-          ) : (
-            <>
-              {isMobile ? (
-                <div className="settings-card-list">
-                  {shifts.map((s, idx) => (
-                    <div key={s._id} className="settings-mini-card">
-                      <div className="settings-mini-card-head">
-                        <div>
-                          <div className="settings-mini-card-title">
-                            {idx + 1}. {s.name}
-                          </div>
-                        </div>
-                        <div className="settings-mini-card-actions">
-                          <button
-                            type="button"
-                            className="settings-icon-btn"
-                            onClick={() => openEditShift(s)}
-                            style={{ background: "#eef2ff", color: "#4f46e5" }}
-                          >
-                            <Pencil size={12} /> Edit
-                          </button>
-                          <button
-                            type="button"
-                            className="settings-icon-btn"
-                            onClick={() => handleShiftDelete(s)}
-                            style={{ background: "#fee2e2", color: "#dc2626" }}
-                          >
-                            <Trash2 size={12} />
-                          </button>
-                        </div>
-                      </div>
-                      <div className="settings-mini-card-row">
-                        <span className="settings-mini-card-label">Start</span>
-                        <span className="settings-mini-card-value">
-                          {formatTime12(s.start_time)}
-                        </span>
-                      </div>
-                      <div className="settings-mini-card-row">
-                        <span className="settings-mini-card-label">End</span>
-                        <span className="settings-mini-card-value">
-                          {formatTime12(s.end_time)}
-                        </span>
-                      </div>
-                      <div className="settings-mini-card-row">
-                        <span className="settings-mini-card-label">
-                          Grace Period
-                        </span>
-                        <span className="settings-mini-card-value">
-                          {s.grace_period_minutes} min
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                  {shifts.length === 0 && (
-                    <div
-                      className="text-center"
-                      style={{ color: "#9ca3af", padding: 20, fontSize: 13 }}
-                    >
-                      No shifts yet. Click "Add Shift".
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="table-responsive">
-                  <table
-                    className="table align-middle"
-                    style={{ fontSize: 13, marginBottom: 0 }}
-                  >
-                    <thead>
-                      <tr
-                        style={{
-                          background: "#f8fafc",
-                          fontSize: 11,
-                          color: "#64748b",
-                          textTransform: "uppercase",
-                          letterSpacing: 0.4,
-                        }}
-                      >
-                        <th style={{ width: 40 }}>#</th>
-                        <th>Shift Name</th>
-                        <th>Start Time</th>
-                        <th>End Time</th>
-                        <th>Grace (min)</th>
-                        <th style={{ width: 100 }}>Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {shifts.map((s, idx) => (
-                        <tr key={s._id}>
-                          <td style={{ color: "#94a3b8", fontWeight: 600 }}>
-                            {idx + 1}
-                          </td>
-                          <td style={{ fontWeight: 600 }}>{s.name}</td>
-                          <td style={{ fontWeight: 600, color: "#0f172a" }}>
-                            {formatTime12(s.start_time)}
-                          </td>
-                          <td style={{ fontWeight: 600, color: "#0f172a" }}>
-                            {formatTime12(s.end_time)}
-                          </td>
-                          <td>{s.grace_period_minutes}</td>
-                          <td>
-                            <div className="d-flex gap-1">
-                              <button
-                                type="button"
-                                onClick={() => openEditShift(s)}
-                                title="Edit"
-                                style={{
-                                  background: "#eef2ff",
-                                  border: "none",
-                                  color: "#4f46e5",
-                                  borderRadius: 6,
-                                  padding: "5px 8px",
-                                  cursor: "pointer",
-                                }}
-                              >
-                                <Pencil size={12} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleShiftDelete(s)}
-                                title="Deactivate"
-                                style={{
-                                  background: "#fee2e2",
-                                  border: "none",
-                                  color: "#dc2626",
-                                  borderRadius: 6,
-                                  padding: "5px 8px",
-                                  cursor: "pointer",
-                                }}
-                              >
-                                <Trash2 size={12} />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                      {shifts.length === 0 && (
-                        <tr>
-                          <td
-                            colSpan={6}
-                            className="text-center"
-                            style={{ color: "#9ca3af", padding: 20 }}
-                          >
-                            No shifts yet. Click "Add Shift".
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-
-              <div className="d-flex justify-content-end mt-3">
+              <div className="col-12 d-flex justify-content-end mt-3">
                 <button
-                  type="button"
                   className="erp-btn erp-btn-primary"
-                  onClick={openAddShift}
+                  onClick={handleCompanySave}
+                  disabled={companySaving}
                 >
-                  <Plus size={14} /> Add Shift
+                  <Save size={14} />
+                  {companySaving ? "Saving..." : "Save Payroll Settings"}
                 </button>
               </div>
-            </>
-          )}
-        </SectionCard>
+            </SectionCard>
 
-        {/* INSURANCE MANAGEMENT */}
-        <SectionCard
-          icon={Shield}
-          title="Insurance Management"
-          subtitle="Define insurance types and assign to employees"
-        >
-          <InfoBanner tone="green">
-            <strong>How it works:</strong> Create insurance types with annual
-            amount. Assign insurance to employee when adding. Monthly premium
-            auto-calculated (Annual ÷ 12) and deducted in payroll.
-          </InfoBanner>
-
-          {insurancesLoading ? (
-            <div
-              className="text-center py-4"
-              style={{ color: "#6b7280", fontSize: 13 }}
+            <SectionCard
+              icon={Receipt}
+              title="Professional Tax Slabs"
+              subtitle="6-month gross income based tax slabs (applied once per 6-month period)"
             >
-              <div className="spinner-border spinner-border-sm me-2" />
-              Loading insurances...
-            </div>
-          ) : (
-            <>
-              {isMobile ? (
-                <div className="settings-card-list">
-                  {insurances.map((ins, idx) => (
-                    <div key={ins._id} className="settings-mini-card">
-                      <div className="settings-mini-card-head">
-                        <div style={{ minWidth: 0 }}>
-                          <div className="settings-mini-card-title">
-                            {idx + 1}. {ins.name}
-                          </div>
-                          {ins.description && (
-                            <div className="settings-mini-card-sub">
-                              {ins.description}
-                            </div>
-                          )}
-                        </div>
-                        <div className="settings-mini-card-actions">
-                          <button
-                            type="button"
-                            className="settings-icon-btn"
-                            onClick={() => openEditInsurance(ins)}
-                            style={{ background: "#eef2ff", color: "#4f46e5" }}
-                          >
-                            <Pencil size={12} /> Edit
-                          </button>
-                          <button
-                            type="button"
-                            className="settings-icon-btn"
-                            onClick={() => handleInsuranceDelete(ins)}
-                            style={{ background: "#fee2e2", color: "#dc2626" }}
-                          >
-                            <Trash2 size={12} />
-                          </button>
-                        </div>
-                      </div>
-                      <div className="settings-mini-card-row">
-                        <span className="settings-mini-card-label">
-                          Annual
-                        </span>
-                        <span className="settings-mini-card-value">₹{Number(ins.annual_amount || 0).toLocaleString(
-                            "en-IN"
-                          )}
-                        </span>
-                      </div>
-                      <div className="settings-mini-card-row">
-                        <span className="settings-mini-card-label">
-                          Monthly
-                        </span>
-                        <span
-                          className="settings-mini-card-value"
-                          style={{ color: "#059669" }}
-                        >
-                          ?
-                          {(Number(ins.annual_amount || 0) / 12).toLocaleString(
-                            "en-IN",
-                            { maximumFractionDigits: 2 }
-                          )}
-                        </span>
-                      </div>
-                      <div className="settings-mini-card-row">
-                        <span className="settings-mini-card-label">
-                          Employees
-                        </span>
-                        <span className="erp-badge erp-badge-blue">
-                          {ins.employee_count || 0}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                  {insurances.length === 0 && (
-                    <div
-                      className="text-center"
-                      style={{ color: "#9ca3af", padding: 20, fontSize: 13 }}
-                    >
-                      No insurances yet. Click "Add Insurance".
-                    </div>
-                  )}
+              <InfoBanner tone="amber">
+                <strong>How it works:</strong> The employee's 6-month gross income
+                (Monthly Salary × 6) is matched to one of these slabs. The
+                corresponding <strong>Tax Amount</strong> is deducted{" "}
+                <strong>once per 6-month period</strong> (Apr & Oct by default).
+                Leave <strong>Max Salary</strong> blank for the highest slab.
+              </InfoBanner>
+
+              {ptSlabsLoading ? (
+                <div
+                  className="text-center py-4"
+                  style={{ color: "#6b7280", fontSize: 13 }}
+                >
+                  <div className="spinner-border spinner-border-sm me-2" />
+                  Loading slabs...
                 </div>
               ) : (
-                <div className="table-responsive">
-                  <table
-                    className="table align-middle"
-                    style={{ fontSize: 13, marginBottom: 0 }}
-                  >
-                    <thead>
-                      <tr
-                        style={{
-                          background: "#f8fafc",
-                          fontSize: 11,
-                          color: "#64748b",
-                          textTransform: "uppercase",
-                          letterSpacing: 0.4,
-                        }}
-                      >
-                        <th style={{ width: 40 }}>#</th>
-                        <th>Name</th>
-                        <th>Annual Amount (₹)</th>
-                        <th>Monthly (₹)</th>
-                        <th>Employees</th>
-                        <th style={{ width: 100 }}>Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {insurances.map((ins, idx) => (
-                        <tr key={ins._id}>
-                          <td style={{ color: "#94a3b8", fontWeight: 600 }}>
-                            {idx + 1}
-                          </td>
-                          <td>
-                            <div style={{ fontWeight: 600 }}>{ins.name}</div>
-                            {ins.description && (
-                              <div
-                                style={{
-                                  fontSize: 11.5,
-                                  color: "#94a3b8",
-                                  marginTop: 2,
-                                }}
-                              >
-                                {ins.description}
-                              </div>
-                            )}
-                          </td>
-                          <td style={{ fontWeight: 600, color: "#0f172a" }}>₹{Number(ins.annual_amount || 0).toLocaleString(
-                              "en-IN"
-                            )}
-                          </td>
-                          <td style={{ fontWeight: 600, color: "#059669" }}>₹{(Number(ins.annual_amount || 0) / 12
-                            ).toLocaleString("en-IN", {
-                              maximumFractionDigits: 2,
-                            })}
-                          </td>
-                          <td>
-                            <span className="erp-badge erp-badge-blue">
-                              {ins.employee_count || 0}
-                            </span>
-                          </td>
-                          <td>
-                            <div className="d-flex gap-1">
-                              <button
-                                type="button"
-                                onClick={() => openEditInsurance(ins)}
-                                title="Edit"
-                                style={{
-                                  background: "#eef2ff",
-                                  border: "none",
-                                  color: "#4f46e5",
-                                  borderRadius: 6,
-                                  padding: "5px 8px",
-                                  cursor: "pointer",
-                                }}
-                              >
-                                <Pencil size={12} />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleInsuranceDelete(ins)}
-                                title="Delete"
-                                style={{
-                                  background: "#fee2e2",
-                                  border: "none",
-                                  color: "#dc2626",
-                                  borderRadius: 6,
-                                  padding: "5px 8px",
-                                  cursor: "pointer",
-                                }}
-                              >
-                                <Trash2 size={12} />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                      {insurances.length === 0 && (
-                        <tr>
-                          <td
-                            colSpan={6}
-                            className="text-center"
-                            style={{ color: "#9ca3af", padding: 20 }}
-                          >
-                            No insurances yet. Click "Add Insurance".
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-
-              <div className="d-flex justify-content-end mt-3">
-                <button
-                  type="button"
-                  className="erp-btn erp-btn-primary"
-                  onClick={openAddInsurance}
-                >
-                  <Plus size={14} /> Add Insurance
-                </button>
-              </div>
-            </>
-          )}
-        </SectionCard>
-
-        {/* PAYROLL STRUCTURE */}
-        <SectionCard
-          icon={Wallet}
-          title="Payroll Structure"
-          subtitle="Salary breakup applied to all employees"
-        >
-          <InfoBanner tone="blue">
-            <strong>How it works:</strong> When you add an employee, enter only
-            their <strong>Total Monthly Salary</strong>. The system
-            auto-calculates Basic, HRA, Special Allowance, and Professional Tax
-            using these settings.
-          </InfoBanner>
-
-          <div className="row g-3">
-            <div className="col-6 col-md-3">
-              <label className="erp-label">Basic % of Total</label>
-              <input
-                type="number"
-                className="erp-input"
-                step="0.5"
-                min="0"
-                max="100"
-                value={company.basic_percent}
-                onChange={(e) =>
-                  setCompany({
-                    ...company,
-                    basic_percent: parseFloat(e.target.value) || 0,
-                  })
-                }
-              />
-            </div>
-            <div className="col-6 col-md-3">
-              <label className="erp-label">HRA % of Basic</label>
-              <input
-                type="number"
-                className="erp-input"
-                step="0.5"
-                min="0"
-                max="100"
-                value={company.hra_percent_of_basic}
-                onChange={(e) =>
-                  setCompany({
-                    ...company,
-                    hra_percent_of_basic: parseFloat(e.target.value) || 0,
-                  })
-                }
-              />
-            </div>
-            <div className="col-6 col-md-3">
-              <label className="erp-label">PF % of Basic</label>
-              <input
-                type="number"
-                className="erp-input"
-                step="0.1"
-                min="0"
-                max="50"
-                value={company.pf_percent}
-                onChange={(e) =>
-                  setCompany({
-                    ...company,
-                    pf_percent: parseFloat(e.target.value) || 0,
-                  })
-                }
-              />
-            </div>
-            <div className="col-6 col-md-3">
-              <label className="erp-label">ESI % of Gross</label>
-              <input
-                type="number"
-                className="erp-input"
-                step="0.01"
-                min="0"
-                max="10"
-                value={company.esi_percent}
-                onChange={(e) =>
-                  setCompany({
-                    ...company,
-                    esi_percent: parseFloat(e.target.value) || 0,
-                  })
-                }
-              />
-            </div>
-            <div className="col-6 col-md-3">
-              <label className="erp-label">TDS % of Gross</label>
-              <input
-                type="number"
-                className="erp-input"
-                step="0.1"
-                min="0"
-                max="50"
-                value={company.tds_percent}
-                onChange={(e) =>
-                  setCompany({
-                    ...company,
-                    tds_percent: parseFloat(e.target.value) || 0,
-                  })
-                }
-              />
-            </div>
-
-            {/* PT DEDUCTION MONTHS */}
-            <div className="col-12">
-              <div
-                style={{
-                  marginTop: 8,
-                  padding: 14,
-                  background: "#f0f9ff",
-                  borderRadius: 10,
-                  border: "1px solid #bae6fd",
-                }}
-              >
-                <div
-                  style={{
-                    fontSize: 12,
-                    fontWeight: 700,
-                    color: "#0369a1",
-                    textTransform: "uppercase",
-                    letterSpacing: 0.5,
-                    marginBottom: 6,
-                  }}
-                >
-                  📅 PT Deduction Months
-                </div>
-                <div
-                  style={{
-                    fontSize: 12,
-                    color: "#0c4a6e",
-                    marginBottom: 12,
-                    lineHeight: 1.5,
-                  }}
-                >
-                  Professional Tax will be deducted{" "}
-                  <strong>only in these months</strong> (6-month cycle).
-                  Default: <strong>April</strong> and <strong>October</strong>.
-                </div>
-
-                <div className="settings-month-grid">
-                  {MONTHS_SHORT.map((label, idx) => {
-                    const monthNum = idx + 1;
-                    const active = (
-                      company.pt_deduction_months || []
-                    ).includes(monthNum);
-                    return (
-                      <button
-                        key={monthNum}
-                        type="button"
-                        onClick={() => togglePTMonth(monthNum)}
-                        className="erp-btn settings-month-btn"
-                        style={{
-                          background: active ? "#0369a1" : "white",
-                          color: active ? "white" : "#0369a1",
-                          border: `1px solid ${
-                            active ? "#0369a1" : "#bae6fd"
-                          }`,
-                        }}
-                      >
-                        {active && "✓ "}
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {(company.pt_deduction_months || []).length === 0 && (
-                  <div
-                    style={{
-                      marginTop: 10,
-                      padding: 8,
-                      background: "#fef2f2",
-                      borderRadius: 6,
-                      border: "1px solid #fecaca",
-                      fontSize: 11.5,
-                      color: "#991b1b",
-                    }}
-                  >
-                    ⚠️ At least one month must be selected for PT deduction.
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div
-            style={{
-              marginTop: 16,
-              padding: 14,
-              background: "#f8fafc",
-              border: "1px solid #e2e8f0",
-              borderRadius: 10,
-            }}
-          >
-            <div
-              style={{
-                fontSize: 11,
-                fontWeight: 700,
-                color: "#64748b",
-                textTransform: "uppercase",
-                letterSpacing: 0.5,
-                marginBottom: 10,
-              }}
-            >
-              Live Preview • If Total Salary is ₹15,000
-            </div>
-            <div className="row g-2">
-              <div className="col-6 col-md-3">
-                <MiniBox label="Basic" value={`₹${previewBasic.toFixed(0)}`} />
-              </div>
-              <div className="col-6 col-md-3">
-                <MiniBox label="HRA" value={`₹${previewHra.toFixed(0)}`} />
-              </div>
-              <div className="col-6 col-md-3">
-                <MiniBox
-                  label="Special"
-                  value={`₹${previewSpecial.toFixed(0)}`}
-                />
-              </div>
-              <div className="col-6 col-md-3">
-                <MiniBox label="Total" value={`₹${previewTotal}`} highlight />
-              </div>
-            </div>
-          </div>
-
-          <div className="col-12 d-flex justify-content-end mt-3">
-            <button
-              className="erp-btn erp-btn-primary"
-              onClick={handleCompanySave}
-              disabled={companySaving}
-            >
-              <Save size={14} />
-              {companySaving ? "Saving..." : "Save Payroll Settings"}
-            </button>
-          </div>
-        </SectionCard>
-
-        {/* PT SLABS */}
-        <SectionCard
-          icon={Receipt}
-          title="Professional Tax Slabs"
-          subtitle="6-month gross income based tax slabs (applied once per 6-month period)"
-        >
-          <InfoBanner tone="amber">
-            <strong>How it works:</strong> The employee's 6-month gross income
-            (Monthly Salary × 6) is matched to one of these slabs. The
-            corresponding <strong>Tax Amount</strong> is deducted{" "}
-            <strong>once per 6-month period</strong> (Apr & Oct by default).
-            Leave <strong>Max Salary</strong> blank for the highest slab.
-          </InfoBanner>
-
-          {ptSlabsLoading ? (
-            <div
-              className="text-center py-4"
-              style={{ color: "#6b7280", fontSize: 13 }}
-            >
-              <div className="spinner-border spinner-border-sm me-2" />
-              Loading slabs...
-            </div>
-          ) : (
-            <>
-              {isMobile ? (
-                <div className="settings-card-list">
-                  {ptSlabs.map((slab, idx) => (
-                    <div key={idx} className="settings-mini-card">
-                      <div className="settings-mini-card-head">
-                        <div className="settings-mini-card-title">
-                          Slab {idx + 1}
-                        </div>
-                        <button
-                          type="button"
-                          className="settings-icon-btn"
-                          onClick={() => handleRemovePtSlab(idx)}
-                          style={{ background: "#fee2e2", color: "#dc2626" }}
-                        >
-                          <Trash2 size={12} />
-                        </button>
-                      </div>
-
-                      <div className="mb-2">
-                        <label className="erp-label">Min Salary (₹)</label>
-                        <input
-                          type="number"
-                          className="erp-input"
-                          style={{ padding: "6px 10px", fontSize: 13 }}
-                          value={slab.min_salary ?? ""}
-                          onChange={(e) =>
-                            handlePtSlabChange(idx, "min_salary", e.target.value)
-                          }
-                        />
-                      </div>
-
-                      <div className="mb-2">
-                        <label className="erp-label">Max Salary (₹)</label>
-                        <input
-                          type="number"
-                          className="erp-input"
-                          style={{ padding: "6px 10px", fontSize: 13 }}
-                          placeholder="Above (no limit)"
-                          value={
-                            slab.max_salary === null ||
-                            slab.max_salary === undefined
-                              ? ""
-                              : slab.max_salary
-                          }
-                          onChange={(e) =>
-                            handlePtSlabChange(idx, "max_salary", e.target.value)
-                          }
-                        />
-                      </div>
-
-                      <div>
-                        <label className="erp-label">Tax Amount (₹)</label>
-                        <input
-                          type="number"
-                          className="erp-input"
-                          style={{
-                            padding: "6px 10px",
-                            fontSize: 13,
-                            fontWeight: 700,
-                            color: "#4f46e5",
-                          }}
-                          value={slab.tax_amount ?? 0}
-                          onChange={(e) =>
-                            handlePtSlabChange(idx, "tax_amount", e.target.value)
-                          }
-                        />
-                      </div>
-                    </div>
-                  ))}
-                  {ptSlabs.length === 0 && (
-                    <div
-                      className="text-center"
-                      style={{ color: "#9ca3af", padding: 20, fontSize: 13 }}
-                    >
-                      No slabs configured. Click "Add Slab" below.
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="table-responsive">
-                  <table
-                    className="table align-middle"
-                    style={{ fontSize: 13, marginBottom: 0 }}
-                  >
-                    <thead>
-                      <tr
-                        style={{
-                          background: "#f8fafc",
-                          fontSize: 11,
-                          color: "#64748b",
-                          textTransform: "uppercase",
-                          letterSpacing: 0.4,
-                        }}
-                      >
-                        <th style={{ width: 40 }}>#</th>
-                        <th>Min Salary (₹)</th>
-                        <th>Max Salary (₹)</th>
-                        <th>Tax Amount (₹)</th>
-                        <th style={{ width: 60 }}></th>
-                      </tr>
-                    </thead>
-                    <tbody>
+                <>
+                  {isMobile ? (
+                    <div className="settings-card-list">
                       {ptSlabs.map((slab, idx) => (
-                        <tr key={idx}>
-                          <td style={{ color: "#94a3b8", fontWeight: 600 }}>
-                            {idx + 1}
-                          </td>
-                          <td>
+                        <div key={idx} className="settings-mini-card">
+                          <div className="settings-mini-card-head">
+                            <div className="settings-mini-card-title">
+                              Slab {idx + 1}
+                            </div>
+                            <button
+                              type="button"
+                              className="settings-icon-btn"
+                              onClick={() => handleRemovePtSlab(idx)}
+                              style={{ background: "#fee2e2", color: "#dc2626" }}
+                            >
+                              <Trash2 size={12} />
+                            </button>
+                          </div>
+
+                          <div className="mb-2">
+                            <label className="erp-label">Min Salary (₹)</label>
                             <input
                               type="number"
                               className="erp-input"
                               style={{ padding: "6px 10px", fontSize: 13 }}
                               value={slab.min_salary ?? ""}
                               onChange={(e) =>
-                                handlePtSlabChange(
-                                  idx,
-                                  "min_salary",
-                                  e.target.value
-                                )
+                                handlePtSlabChange(idx, "min_salary", e.target.value)
                               }
                             />
-                          </td>
-                          <td>
+                          </div>
+
+                          <div className="mb-2">
+                            <label className="erp-label">Max Salary (₹)</label>
                             <input
                               type="number"
                               className="erp-input"
@@ -2191,15 +2174,13 @@ const ManagerSettings = () => {
                                   : slab.max_salary
                               }
                               onChange={(e) =>
-                                handlePtSlabChange(
-                                  idx,
-                                  "max_salary",
-                                  e.target.value
-                                )
+                                handlePtSlabChange(idx, "max_salary", e.target.value)
                               }
                             />
-                          </td>
-                          <td>
+                          </div>
+
+                          <div>
+                            <label className="erp-label">Tax Amount (₹)</label>
                             <input
                               type="number"
                               className="erp-input"
@@ -2211,272 +2192,368 @@ const ManagerSettings = () => {
                               }}
                               value={slab.tax_amount ?? 0}
                               onChange={(e) =>
-                                handlePtSlabChange(
-                                  idx,
-                                  "tax_amount",
-                                  e.target.value
-                                )
+                                handlePtSlabChange(idx, "tax_amount", e.target.value)
                               }
                             />
-                          </td>
-                          <td>
-                            <button
-                              type="button"
-                              onClick={() => handleRemovePtSlab(idx)}
-                              title="Remove slab"
-                              style={{
-                                background: "#fee2e2",
-                                border: "none",
-                                color: "#dc2626",
-                                borderRadius: 8,
-                                padding: "6px 10px",
-                                cursor: "pointer",
-                                display: "flex",
-                                alignItems: "center",
-                              }}
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </td>
-                        </tr>
+                          </div>
+                        </div>
                       ))}
                       {ptSlabs.length === 0 && (
-                        <tr>
-                          <td
-                            colSpan={5}
-                            className="text-center"
-                            style={{ color: "#9ca3af", padding: 20 }}
-                          >
-                            No slabs configured. Click "Add Slab" below.
-                          </td>
-                        </tr>
+                        <div
+                          className="text-center"
+                          style={{ color: "#9ca3af", padding: 20, fontSize: 13 }}
+                        >
+                          No slabs configured. Click "Add Slab" below.
+                        </div>
                       )}
-                    </tbody>
-                  </table>
-                </div>
+                    </div>
+                  ) : (
+                    <div className="table-responsive">
+                      <table
+                        className="table align-middle"
+                        style={{ fontSize: 13, marginBottom: 0 }}
+                      >
+                        <thead>
+                          <tr
+                            style={{
+                              background: "#f8fafc",
+                              fontSize: 11,
+                              color: "#64748b",
+                              textTransform: "uppercase",
+                              letterSpacing: 0.4,
+                            }}
+                          >
+                            <th style={{ width: 40 }}>#</th>
+                            <th>Min Salary (₹)</th>
+                            <th>Max Salary (₹)</th>
+                            <th>Tax Amount (₹)</th>
+                            <th style={{ width: 60 }}></th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {ptSlabs.map((slab, idx) => (
+                            <tr key={idx}>
+                              <td style={{ color: "#94a3b8", fontWeight: 600 }}>
+                                {idx + 1}
+                              </td>
+                              <td>
+                                <input
+                                  type="number"
+                                  className="erp-input"
+                                  style={{ padding: "6px 10px", fontSize: 13 }}
+                                  value={slab.min_salary ?? ""}
+                                  onChange={(e) =>
+                                    handlePtSlabChange(
+                                      idx,
+                                      "min_salary",
+                                      e.target.value
+                                    )
+                                  }
+                                />
+                              </td>
+                              <td>
+                                <input
+                                  type="number"
+                                  className="erp-input"
+                                  style={{ padding: "6px 10px", fontSize: 13 }}
+                                  placeholder="Above (no limit)"
+                                  value={
+                                    slab.max_salary === null ||
+                                    slab.max_salary === undefined
+                                      ? ""
+                                      : slab.max_salary
+                                  }
+                                  onChange={(e) =>
+                                    handlePtSlabChange(
+                                      idx,
+                                      "max_salary",
+                                      e.target.value
+                                    )
+                                  }
+                                />
+                              </td>
+                              <td>
+                                <input
+                                  type="number"
+                                  className="erp-input"
+                                  style={{
+                                    padding: "6px 10px",
+                                    fontSize: 13,
+                                    fontWeight: 700,
+                                    color: "#4f46e5",
+                                  }}
+                                  value={slab.tax_amount ?? 0}
+                                  onChange={(e) =>
+                                    handlePtSlabChange(
+                                      idx,
+                                      "tax_amount",
+                                      e.target.value
+                                    )
+                                  }
+                                />
+                              </td>
+                              <td>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemovePtSlab(idx)}
+                                  title="Remove slab"
+                                  style={{
+                                    background: "#fee2e2",
+                                    border: "none",
+                                    color: "#dc2626",
+                                    borderRadius: 8,
+                                    padding: "6px 10px",
+                                    cursor: "pointer",
+                                    display: "flex",
+                                    alignItems: "center",
+                                  }}
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                          {ptSlabs.length === 0 && (
+                            <tr>
+                              <td
+                                colSpan={5}
+                                className="text-center"
+                                style={{ color: "#9ca3af", padding: 20 }}
+                              >
+                                No slabs configured. Click "Add Slab" below.
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  <div
+                    className="d-flex justify-content-between mt-3 flex-wrap"
+                    style={{ gap: 10 }}
+                  >
+                    <button
+                      type="button"
+                      className="erp-btn erp-btn-outline"
+                      onClick={handleAddPtSlab}
+                      style={{ flex: isMobile ? "1 1 100%" : "0 0 auto" }}
+                    >
+                      <Plus size={14} /> Add Slab
+                    </button>
+                    <button
+                      type="button"
+                      className="erp-btn erp-btn-primary"
+                      onClick={handlePtSlabsSave}
+                      disabled={ptSlabsSaving}
+                      style={{ flex: isMobile ? "1 1 100%" : "0 0 auto" }}
+                    >
+                      <Save size={14} />
+                      {ptSlabsSaving ? "Saving..." : "Save PT Slabs"}
+                    </button>
+                  </div>
+                </>
               )}
+            </SectionCard>
+          </>
+        )}
+
+        {/* 5. PERSONAL ACCOUNT */}
+        {activeTab === "account" && (
+          <SectionCard
+            icon={User}
+            title="Personal Account"
+            subtitle="Update your login credentials"
+          >
+            <div style={{ marginBottom: 24 }}>
+              <div
+                style={{
+                  fontSize: 13,
+                  fontWeight: 700,
+                  marginBottom: 10,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 6,
+                }}
+              >
+                <Mail size={14} color="#4f46e5" /> Email Address
+              </div>
+
+              <div className="row g-3">
+                <div className="col-12 col-md-6">
+                  <label className="erp-label">Current Email</label>
+                  <input
+                    className="erp-input"
+                    value={email}
+                    disabled
+                    style={{ background: "#f9fafb", color: "#6b7280" }}
+                  />
+                </div>
+                <div className="col-12 col-md-6">
+                  <label className="erp-label">New Email</label>
+                  <input
+                    type="email"
+                    className="erp-input"
+                    value={newEmail}
+                    onChange={(e) => setNewEmail(e.target.value)}
+                  />
+                </div>
+                <div className="col-12 col-md-6">
+                  <label className="erp-label">
+                    Current Password (for verification)
+                  </label>
+                  <div style={{ position: "relative" }}>
+                    <input
+                      type={showEmailPwd ? "text" : "password"}
+                      className="erp-input"
+                      value={emailPassword}
+                      onChange={(e) => setEmailPassword(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowEmailPwd(!showEmailPwd)}
+                      style={{
+                        position: "absolute",
+                        right: 10,
+                        top: "50%",
+                        transform: "translateY(-50%)",
+                        background: "transparent",
+                        border: "none",
+                        cursor: "pointer",
+                        color: "#9ca3af",
+                      }}
+                    >
+                      {showEmailPwd ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                </div>
+                <div className="col-12 col-md-6 d-flex align-items-end">
+                  <button
+                    className="erp-btn erp-btn-outline w-100"
+                    onClick={handleEmailSave}
+                    disabled={emailSaving}
+                    style={{ justifyContent: "center" }}
+                  >
+                    <Save size={14} />
+                    {emailSaving ? "Saving..." : "Update Email"}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div style={{ paddingTop: 20, borderTop: "1px solid var(--border)" }}>
+              <div
+                style={{
+                  fontSize: 13,
+                  fontWeight: 700,
+                  marginBottom: 10,
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 6,
+                }}
+              >
+                <Lock size={14} color="#4f46e5" /> Change Password
+              </div>
+
+              <div className="row g-3">
+                <div className="col-12 col-md-4">
+                  <label className="erp-label">Current Password</label>
+                  <div style={{ position: "relative" }}>
+                    <input
+                      type={showCurrentPwd ? "text" : "password"}
+                      className="erp-input"
+                      value={currentPwd}
+                      onChange={(e) => setCurrentPwd(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowCurrentPwd(!showCurrentPwd)}
+                      style={{
+                        position: "absolute",
+                        right: 10,
+                        top: "50%",
+                        transform: "translateY(-50%)",
+                        background: "transparent",
+                        border: "none",
+                        cursor: "pointer",
+                        color: "#9ca3af",
+                      }}
+                    >
+                      {showCurrentPwd ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                </div>
+                <div className="col-12 col-md-4">
+                  <label className="erp-label">New Password</label>
+                  <div style={{ position: "relative" }}>
+                    <input
+                      type={showNewPwd ? "text" : "password"}
+                      className="erp-input"
+                      value={newPwd}
+                      onChange={(e) => setNewPwd(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowNewPwd(!showNewPwd)}
+                      style={{
+                        position: "absolute",
+                        right: 10,
+                        top: "50%",
+                        transform: "translateY(-50%)",
+                        background: "transparent",
+                        border: "none",
+                        cursor: "pointer",
+                        color: "#9ca3af",
+                      }}
+                    >
+                      {showNewPwd ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                </div>
+                <div className="col-12 col-md-4">
+                  <label className="erp-label">Confirm New Password</label>
+                  <input
+                    type="password"
+                    className="erp-input"
+                    value={confirmPwd}
+                    onChange={(e) => setConfirmPwd(e.target.value)}
+                  />
+                </div>
+                <div className="col-12 d-flex justify-content-end">
+                  <button
+                    className="erp-btn erp-btn-primary"
+                    onClick={handlePasswordSave}
+                    disabled={pwdSaving}
+                  >
+                    <Lock size={14} />
+                    {pwdSaving ? "Updating..." : "Change Password"}
+                  </button>
+                </div>
+              </div>
 
               <div
-                className="d-flex justify-content-between mt-3 flex-wrap"
-                style={{ gap: 10 }}
+                style={{
+                  marginTop: 14,
+                  padding: 12,
+                  background: "#fef3c7",
+                  border: "1px solid #fde68a",
+                  borderRadius: 8,
+                  fontSize: 12.5,
+                  color: "#92400e",
+                  display: "flex",
+                  gap: 8,
+                  alignItems: "flex-start",
+                }}
               >
-                <button
-                  type="button"
-                  className="erp-btn erp-btn-outline"
-                  onClick={handleAddPtSlab}
-                  style={{ flex: isMobile ? "1 1 100%" : "0 0 auto" }}
-                >
-                  <Plus size={14} /> Add Slab
-                </button>
-                <button
-                  type="button"
-                  className="erp-btn erp-btn-primary"
-                  onClick={handlePtSlabsSave}
-                  disabled={ptSlabsSaving}
-                  style={{ flex: isMobile ? "1 1 100%" : "0 0 auto" }}
-                >
-                  <Save size={14} />
-                  {ptSlabsSaving ? "Saving..." : "Save PT Slabs"}
-                </button>
-              </div>
-            </>
-          )}
-        </SectionCard>
-
-        {/* PERSONAL ACCOUNT */}
-        <SectionCard
-          icon={User}
-          title="Personal Account"
-          subtitle="Update your login credentials"
-        >
-          <div style={{ marginBottom: 24 }}>
-            <div
-              style={{
-                fontSize: 13,
-                fontWeight: 700,
-                marginBottom: 10,
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-              }}
-            >
-              <Mail size={14} color="#4f46e5" /> Email Address
-            </div>
-
-            <div className="row g-3">
-              <div className="col-12 col-md-6">
-                <label className="erp-label">Current Email</label>
-                <input
-                  className="erp-input"
-                  value={email}
-                  disabled
-                  style={{ background: "#f9fafb", color: "#6b7280" }}
-                />
-              </div>
-              <div className="col-12 col-md-6">
-                <label className="erp-label">New Email</label>
-                <input
-                  type="email"
-                  className="erp-input"
-                  value={newEmail}
-                  onChange={(e) => setNewEmail(e.target.value)}
-                />
-              </div>
-              <div className="col-12 col-md-6">
-                <label className="erp-label">
-                  Current Password (for verification)
-                </label>
-                <div style={{ position: "relative" }}>
-                  <input
-                    type={showEmailPwd ? "text" : "password"}
-                    className="erp-input"
-                    value={emailPassword}
-                    onChange={(e) => setEmailPassword(e.target.value)}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowEmailPwd(!showEmailPwd)}
-                    style={{
-                      position: "absolute",
-                      right: 10,
-                      top: "50%",
-                      transform: "translateY(-50%)",
-                      background: "transparent",
-                      border: "none",
-                      cursor: "pointer",
-                      color: "#9ca3af",
-                    }}
-                  >
-                    {showEmailPwd ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
+                <AlertCircle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
+                <div>
+                  After changing email or password, you'll be{" "}
+                  <strong>logged out</strong> and need to login again.
                 </div>
               </div>
-              <div className="col-12 col-md-6 d-flex align-items-end">
-                <button
-                  className="erp-btn erp-btn-outline w-100"
-                  onClick={handleEmailSave}
-                  disabled={emailSaving}
-                  style={{ justifyContent: "center" }}
-                >
-                  <Save size={14} />
-                  {emailSaving ? "Saving..." : "Update Email"}
-                </button>
-              </div>
             </div>
-          </div>
-
-          <div style={{ paddingTop: 20, borderTop: "1px solid var(--border)" }}>
-            <div
-              style={{
-                fontSize: 13,
-                fontWeight: 700,
-                marginBottom: 10,
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-              }}
-            >
-              <Lock size={14} color="#4f46e5" /> Change Password
-            </div>
-
-            <div className="row g-3">
-              <div className="col-12 col-md-4">
-                <label className="erp-label">Current Password</label>
-                <div style={{ position: "relative" }}>
-                  <input
-                    type={showCurrentPwd ? "text" : "password"}
-                    className="erp-input"
-                    value={currentPwd}
-                    onChange={(e) => setCurrentPwd(e.target.value)}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowCurrentPwd(!showCurrentPwd)}
-                    style={{
-                      position: "absolute",
-                      right: 10,
-                      top: "50%",
-                      transform: "translateY(-50%)",
-                      background: "transparent",
-                      border: "none",
-                      cursor: "pointer",
-                      color: "#9ca3af",
-                    }}
-                  >
-                    {showCurrentPwd ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                </div>
-              </div>
-              <div className="col-12 col-md-4">
-                <label className="erp-label">New Password</label>
-                <div style={{ position: "relative" }}>
-                  <input
-                    type={showNewPwd ? "text" : "password"}
-                    className="erp-input"
-                    value={newPwd}
-                    onChange={(e) => setNewPwd(e.target.value)}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowNewPwd(!showNewPwd)}
-                    style={{
-                      position: "absolute",
-                      right: 10,
-                      top: "50%",
-                      transform: "translateY(-50%)",
-                      background: "transparent",
-                      border: "none",
-                      cursor: "pointer",
-                      color: "#9ca3af",
-                    }}
-                  >
-                    {showNewPwd ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                </div>
-              </div>
-              <div className="col-12 col-md-4">
-                <label className="erp-label">Confirm New Password</label>
-                <input
-                  type="password"
-                  className="erp-input"
-                  value={confirmPwd}
-                  onChange={(e) => setConfirmPwd(e.target.value)}
-                />
-              </div>
-              <div className="col-12 d-flex justify-content-end">
-                <button
-                  className="erp-btn erp-btn-primary"
-                  onClick={handlePasswordSave}
-                  disabled={pwdSaving}
-                >
-                  <Lock size={14} />
-                  {pwdSaving ? "Updating..." : "Change Password"}
-                </button>
-              </div>
-            </div>
-
-            <div
-              style={{
-                marginTop: 14,
-                padding: 12,
-                background: "#fef3c7",
-                border: "1px solid #fde68a",
-                borderRadius: 8,
-                fontSize: 12.5,
-                color: "#92400e",
-                display: "flex",
-                gap: 8,
-                alignItems: "flex-start",
-              }}
-            >
-              <AlertCircle size={14} style={{ flexShrink: 0, marginTop: 1 }} />
-              <div>
-                After changing email or password, you'll be{" "}
-                <strong>logged out</strong> and need to login again.
-              </div>
-            </div>
-          </div>
-        </SectionCard>
+          </SectionCard>
+        )}
 
         {toast && (
           <Toast
@@ -2523,7 +2600,6 @@ const ManagerSettings = () => {
           </small>
         </div>
 
-        {/* 1st Time slot */}
         <div className="row g-3 mb-3">
           <div className="col-12 col-sm-6">
             <TimePicker12
@@ -2543,7 +2619,6 @@ const ManagerSettings = () => {
           </div>
         </div>
 
-        {/* 2nd Time slot (Only if Custom Shift) */}
         {isSplitShift && (
           <div className="row g-3 mb-3" style={{ padding: 12, background: "#eef2ff", borderRadius: 8, border: "1px dashed #c7d2fe" }}>
             <div className="col-12" style={{ fontSize: 12, fontWeight: 700, color: "#3730a3", marginBottom: 4 }}>

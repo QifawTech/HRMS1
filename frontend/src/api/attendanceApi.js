@@ -7,7 +7,7 @@ export const setWfhMode = (data = {}) =>
   api.post("/attendance/wfh-mode", data);
 
 // ✅ UPDATED: Added data parameter to pass is_second_shift
-export const checkIn = (data = {}) => 
+export const checkIn = (data = {}) =>
   api.post("/attendance/check-in", data);
 
 // ✅ UPDATED: Added data parameter to pass is_second_shift & early_reason
@@ -31,6 +31,9 @@ export const getRecentDays = (days = 3, departmentId = "") => {
   if (departmentId) params.department_id = departmentId;
   return api.get("/attendance/recent", { params });
 };
+
+export const manualEditAttendance = (empId, payload) =>
+  api.put(`/attendance/employee/${empId}/manual-edit`, payload);
 
 // Monthly report
 export const getMyMonthlyReport = (year, month) => {

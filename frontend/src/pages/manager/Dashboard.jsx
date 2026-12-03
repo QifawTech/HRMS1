@@ -24,23 +24,24 @@ const FONT = "'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif"
 // ============================================
 const StatCard = ({ title, value, Icon, color, bg, subtitle }) => (
   <div className="col-6 col-lg-3">
-    <div className="erp-card erp-stat-card" style={{ fontFamily: FONT }}>
-      <div>
-        <p className="erp-stat-label" style={{ fontFamily: FONT }}>
+    <div className="erp-card erp-stat-card mgr-stat-card" style={{ fontFamily: FONT }}>
+      <div className="mgr-stat-content">
+        <p className="erp-stat-label mgr-stat-label" style={{ fontFamily: FONT }}>
           {title}
         </p>
-        <p className="erp-stat-value" style={{ fontFamily: FONT }}>
+        <p className="erp-stat-value mgr-stat-value" style={{ fontFamily: FONT }}>
           {value}
         </p>
         {subtitle && (
           <small
+            className="mgr-stat-sub"
             style={{ color: "#6b7280", fontSize: 11, fontFamily: FONT }}
           >
             {subtitle}
           </small>
         )}
       </div>
-      <div className="erp-stat-icon" style={{ backgroundColor: bg, color }}>
+      <div className="erp-stat-icon mgr-stat-icon" style={{ backgroundColor: bg, color }}>
         <Icon size={22} />
       </div>
     </div>
@@ -322,6 +323,19 @@ const ManagerDashboard = () => {
           -moz-osx-font-smoothing: grayscale;
         }
 
+        .mgr-stat-card {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          padding: 16px;
+        }
+
+        .mgr-stat-content {
+          min-width: 0;
+          flex: 1;
+        }
+
         .mgr-chart-card {
           padding: 22px;
           height: 100%;
@@ -367,6 +381,25 @@ const ManagerDashboard = () => {
         }
 
         @media (max-width: 767px) {
+          .mgr-stat-card {
+            padding: 12px !important;
+            gap: 8px !important;
+          }
+          .mgr-stat-icon {
+            width: 34px !important;
+            height: 34px !important;
+            border-radius: 9px !important;
+            flex-shrink: 0 !important;
+          }
+          .mgr-stat-icon svg {
+            width: 17px !important;
+            height: 17px !important;
+          }
+          .mgr-stat-sub {
+            font-size: 10px !important;
+            line-height: 1.25;
+            display: block;
+          }
           .mgr-chart-card {
             padding: 16px;
           }
@@ -382,10 +415,12 @@ const ManagerDashboard = () => {
         /* Stat card mobile tweaks */
         @media (max-width: 480px) {
           .erp-stat-value {
-            font-size: 22px !important;
+            font-size: 20px !important;
+            line-height: 1.15 !important;
           }
           .erp-stat-label {
-            font-size: 10px !important;
+            font-size: 9.5px !important;
+            line-height: 1.25 !important;
           }
         }
       `}</style>

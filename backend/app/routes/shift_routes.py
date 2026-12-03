@@ -112,3 +112,145 @@ def review_shift_change_request(req_id):
         return jsonify({"error": str(e)}), 422
     except Exception as e:
         return jsonify({"error": f"Failed: {str(e)}"}), 500
+
+# ============================================
+# OTHER REQUEST ROUTES
+# ============================================
+
+@shift_bp.route("/other-requests", methods=["POST"])
+@token_required
+def create_other_request():
+    data = request.get_json() or {}
+    user = getattr(request, "user", {}) or {}
+    try:
+        created = svc.create_other_request(user, data)
+        return jsonify(created), 201
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 422
+    except Exception as e:
+        return jsonify({"error": f"Failed: {str(e)}"}), 500
+
+
+@shift_bp.route("/other-requests/my", methods=["GET"])
+@token_required
+def get_my_other_requests():
+    user = getattr(request, "user", {}) or {}
+    return jsonify(svc.get_my_other_requests(user)), 200
+
+
+@shift_bp.route("/other-requests", methods=["GET"])
+@token_required
+@role_required("MANAGER")
+def list_other_requests():
+    status = request.args.get("status")
+    return jsonify(svc.list_other_requests(status=status)), 200
+
+
+@shift_bp.route("/other-requests/<req_id>/review", methods=["PUT"])
+@token_required
+@role_required("MANAGER")
+def review_other_request(req_id):
+    data = request.get_json() or {}
+    reviewer = getattr(request, "user", {}) or {}
+    try:
+        updated = svc.review_other_request(req_id, data, reviewer=reviewer)
+        return jsonify(updated), 200
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 422
+    except Exception as e:
+        return jsonify({"error": f"Failed: {str(e)}"}), 500
+
+# ============================================
+# PUNCH IN/OUT (MISSED PUNCH) REQUEST ROUTES
+# ============================================
+
+# @shift_bp.route("/punch-requests", methods=["POST"])
+# @token_required
+# def create_punch_request():
+#     data = request.get_json() or {}
+#     user = getattr(request, "user", {}) or {}
+#     try:
+#         created = svc.create_punch_request(user, data)
+#         return jsonify(created), 201
+#     except ValueError as e:
+#         return jsonify({"error": str(e)}), 422
+#     except Exception as e:
+#         return jsonify({"error": f"Failed: {str(e)}"}), 500
+
+
+# @shift_bp.route("/punch-requests/my", methods=["GET"])
+# @token_required
+# def get_my_punch_requests():
+#     user = getattr(request, "user", {}) or {}
+#     return jsonify(svc.get_my_punch_requests(user)), 200
+
+
+# @shift_bp.route("/punch-requests", methods=["GET"])
+# @token_required
+# @role_required("MANAGER")
+# def list_punch_requests():
+#     status = request.args.get("status")
+#     return jsonify(svc.list_punch_requests(status=status)), 200
+
+
+# @shift_bp.route("/punch-requests/<req_id>/review", methods=["PUT"])
+# @token_required
+# @role_required("MANAGER")
+# def review_punch_request(req_id):
+#     data = request.get_json() or {}
+#     reviewer = getattr(request, "user", {}) or {}
+#     try:
+#         updated = svc.review_punch_request(req_id, data, reviewer=reviewer)
+#         return jsonify(updated), 200
+#     except ValueError as e:
+#         return jsonify({"error": str(e)}), 422
+#     except Exception as e:
+#         return jsonify({"error": f"Failed: {str(e)}"}), 500
+
+
+# ============================================
+# PUNCH IN/OUT (MISSED PUNCH) REQUEST ROUTES
+# ============================================
+
+@shift_bp.route("/punch-requests", methods=["POST"])
+@token_required
+def create_punch_request():
+    data = request.get_json() or {}
+    user = getattr(request, "user", {}) or {}
+    try:
+        created = svc.create_punch_request(user, data)
+        return jsonify(created), 201
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 422
+    except Exception as e:
+        return jsonify({"error": f"Failed: {str(e)}"}), 500
+
+
+@shift_bp.route("/punch-requests/my", methods=["GET"])
+@token_required
+def get_my_punch_requests():
+    user = getattr(request, "user", {}) or {}
+    return jsonify(svc.get_my_punch_requests(user)), 200
+
+
+@shift_bp.route("/punch-requests", methods=["GET"])
+@token_required
+@role_required("MANAGER")
+def list_punch_requests():
+    status = request.args.get("status")
+    return jsonify(svc.list_punch_requests(status=status)), 200
+
+
+@shift_bp.route("/punch-requests/<req_id>/review", methods=["PUT"])
+@token_required
+@role_required("MANAGER")
+def review_punch_request(req_id):
+    data = request.get_json() or {}
+    reviewer = getattr(request, "user", {}) or {}
+    try:
+        updated = svc.review_punch_request(req_id, data, reviewer=reviewer)
+        return jsonify(updated), 200
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 422
+    except Exception as e:
+        return jsonify({"error": f"Failed: {str(e)}"}), 500

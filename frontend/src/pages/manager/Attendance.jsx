@@ -8,13 +8,14 @@ import {
   XCircle,
   Activity,
   Building2,
-  AlertTriangle,
-  TrendingUp,
   ChevronLeft,
   ChevronRight,
+  Edit2,
+  Save,
 } from "lucide-react";
 import Layout from "../../components/layout/Layout";
 import Modal from "../../components/common/Modal";
+import Toast from "../../components/common/Toast";
 import * as api from "../../api/attendanceApi";
 import * as deptApi from "../../api/departmentApi";
 
@@ -24,6 +25,13 @@ const MONTHS = [
   "January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December",
 ];
+
+const HOURS_12 = Array.from({ length: 12 }, (_, i) =>
+  String(i + 1).padStart(2, "0")
+);
+const MINUTES_60 = Array.from({ length: 60 }, (_, i) =>
+  String(i).padStart(2, "0")
+);
 
 const formatHours = (hours) => {
   if (hours === undefined || hours === null) return "—";
@@ -73,6 +81,130 @@ const formatTime = (iso) => {
   } catch {
     return "—";
   }
+};
+
+const formatShiftTime12 = (t) => {
+  if (!t || typeof t !== "string") return "";
+  const [hStr, mStr] = t.split(":");
+  const h = parseInt(hStr, 10);
+  const m = parseInt(mStr, 10);
+  if (Number.isNaN(h) || Number.isNaN(m)) return t;
+  const ampm = h >= 12 ? "PM" : "AM";
+  const h12 = h % 12 || 12;
+  return `${String(h12).padStart(2, "0")}:${String(m).padStart(2, "0")} ${ampm}`;
+};
+
+// Convert ISO datetime string to "HH:MM" (24h) internally
+const toTimeInputValue = (iso) => {
+  if (!iso) return "";
+  try {
+    const d = new Date(iso);
+    if (!isNaN(d.getTime())) {
+      const hh = String(d.getHours()).padStart(2, "0");
+      const mm = String(d.getMinutes()).padStart(2, "0");
+      return `${hh}:${mm}`;
+    }
+    const match = String(iso).match(/(\d{2}):(\d{2})/);
+    if (match) return `${match[1]}:${match[2]}`;
+    return "";
+  } catch {
+    return "";
+  }
+};
+
+// Custom 12-Hour Time Picker (displays HH : MM AM/PM, stores/emits "HH:MM" 24h)
+const Time12Input = ({ value, onChange }) => {
+  const parse24 = (val) => {
+    if (!val || !val.includes(":")) {
+      return { hour: "", minute: "", period: "AM" };
+    }
+    const [hStr, mStr] = val.split(":");
+    const h24 = parseInt(hStr, 10);
+    const min = String(parseInt(mStr, 10) || 0).padStart(2, "0");
+    if (Number.isNaN(h24)) return { hour: "", minute: "", period: "AM" };
+    const period = h24 >= 12 ? "PM" : "AM";
+    const h12 = h24 % 12 || 12;
+    return { hour: String(h12).padStart(2, "0"), minute: min, period };
+  };
+
+  const { hour, minute, period } = parse24(value);
+
+  const emit = (nextHour, nextMin, nextPeriod) => {
+    if (!nextHour) {
+      onChange("");
+      return;
+    }
+    let h = parseInt(nextHour, 10) % 12;
+    if (nextPeriod === "PM") h += 12;
+    const m = nextMin || "00";
+    onChange(`${String(h).padStart(2, "0")}:${m}`);
+  };
+
+  return (
+    <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+      <select
+        className="erp-input"
+        style={{ padding: "8px 6px", fontSize: 13, fontWeight: 600 }}
+        value={hour}
+        onChange={(e) => emit(e.target.value, minute || "00", period)}
+      >
+        <option value="">HH</option>
+        {HOURS_12.map((h) => (
+          <option key={h} value={h}>
+            {h}
+          </option>
+        ))}
+      </select>
+
+      <span style={{ fontWeight: 700, color: "#64748b" }}>:</span>
+
+      <select
+        className="erp-input"
+        style={{ padding: "8px 6px", fontSize: 13, fontWeight: 600 }}
+        value={minute}
+        disabled={!hour}
+        onChange={(e) => emit(hour, e.target.value, period)}
+      >
+        <option value="">MM</option>
+        {MINUTES_60.map((m) => (
+          <option key={m} value={m}>
+            {m}
+          </option>
+        ))}
+      </select>
+
+      <select
+        className="erp-input"
+        style={{
+          padding: "8px 6px",
+          fontSize: 12.5,
+          fontWeight: 700,
+          color: "#4f46e5",
+          minWidth: 66,
+        }}
+        value={period}
+        disabled={!hour}
+        onChange={(e) => emit(hour, minute || "00", e.target.value)}
+      >
+        <option value="AM">AM</option>
+        <option value="PM">PM</option>
+      </select>
+    </div>
+  );
+};
+
+// Live preview calculation for HH:MM inputs (supports overnight/night shifts)
+const previewWorkingHours = (in1, out1, in2 = "", out2 = "") => {
+  const calcPair = (a, b) => {
+    if (!a || !b) return 0;
+    const [h1, m1] = a.split(":").map(Number);
+    const [h2, m2] = b.split(":").map(Number);
+    if ([h1, m1, h2, m2].some((v) => Number.isNaN(v))) return 0;
+    let mins = h2 * 60 + m2 - (h1 * 60 + m1);
+    if (mins < 0) mins += 24 * 60; // overnight shift
+    return mins / 60;
+  };
+  return Number((calcPair(in1, out1) + calcPair(in2, out2)).toFixed(2));
 };
 
 const formatDateLong = (isoDate) => {
@@ -179,7 +311,6 @@ const EmployeeReportModal = ({ open, onClose, employee }) => {
     >
       {employee && (
         <div style={{ fontFamily: FONT }}>
-          {/* Employee Info */}
           <div
             style={{
               padding: 12,
@@ -199,9 +330,7 @@ const EmployeeReportModal = ({ open, onClose, employee }) => {
                 .join("")}
             </div>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: 700 }}>
-                {employee.employee_name}
-              </div>
+              <div style={{ fontWeight: 700 }}>{employee.employee_name}</div>
               <div style={{ fontSize: 12, color: "#6b7280" }}>
                 {employee.employee_code}
                 {employee.department_name && ` • ${employee.department_name}`}
@@ -209,7 +338,6 @@ const EmployeeReportModal = ({ open, onClose, employee }) => {
             </div>
           </div>
 
-          {/* Month Navigation */}
           <div
             style={{
               display: "flex",
@@ -228,13 +356,7 @@ const EmployeeReportModal = ({ open, onClose, employee }) => {
             >
               <ChevronLeft size={16} />
             </button>
-            <div
-              style={{
-                fontWeight: 700,
-                fontSize: 14,
-                color: "#4338ca",
-              }}
-            >
+            <div style={{ fontWeight: 700, fontSize: 14, color: "#4338ca" }}>
               {MONTHS[month - 1]} {year}
             </div>
             <button
@@ -246,146 +368,41 @@ const EmployeeReportModal = ({ open, onClose, employee }) => {
             </button>
           </div>
 
-          {/* Summary Cards */}
           <div className="row g-2 mb-3">
             <div className="col-6 col-md">
-              <div
-                style={{
-                  padding: 10,
-                  background: "#ecfdf5",
-                  borderRadius: 8,
-                  textAlign: "center",
-                }}
-              >
-                <div
-                  style={{
-                    fontSize: 10,
-                    color: "#6b7280",
-                    fontWeight: 600,
-                    textTransform: "uppercase",
-                  }}
-                >
-                  Present
-                </div>
-                <div
-                  style={{ fontSize: 20, fontWeight: 700, color: "#059669" }}
-                >
-                  {summary.present_days || 0}
-                </div>
+              <div style={{ padding: 10, background: "#ecfdf5", borderRadius: 8, textAlign: "center" }}>
+                <div style={{ fontSize: 10, color: "#6b7280", fontWeight: 600, textTransform: "uppercase" }}>Present</div>
+                <div style={{ fontSize: 20, fontWeight: 700, color: "#059669" }}>{summary.present_days || 0}</div>
               </div>
             </div>
             <div className="col-6 col-md">
-              <div
-                style={{
-                  padding: 10,
-                  background: "#fef2f2",
-                  borderRadius: 8,
-                  textAlign: "center",
-                }}
-              >
-                <div
-                  style={{
-                    fontSize: 10,
-                    color: "#6b7280",
-                    fontWeight: 600,
-                    textTransform: "uppercase",
-                  }}
-                >
-                  Absent
-                </div>
-                <div
-                  style={{ fontSize: 20, fontWeight: 700, color: "#dc2626" }}
-                >
-                  {summary.absent_days || 0}
-                </div>
+              <div style={{ padding: 10, background: "#fef2f2", borderRadius: 8, textAlign: "center" }}>
+                <div style={{ fontSize: 10, color: "#6b7280", fontWeight: 600, textTransform: "uppercase" }}>Absent</div>
+                <div style={{ fontSize: 20, fontWeight: 700, color: "#dc2626" }}>{summary.absent_days || 0}</div>
               </div>
             </div>
             <div className="col-6 col-md">
-              <div
-                style={{
-                  padding: 10,
-                  background: "#fef3c7",
-                  borderRadius: 8,
-                  textAlign: "center",
-                }}
-              >
-                <div
-                  style={{
-                    fontSize: 10,
-                    color: "#6b7280",
-                    fontWeight: 600,
-                    textTransform: "uppercase",
-                  }}
-                >
-                  Late
-                </div>
-                <div
-                  style={{ fontSize: 20, fontWeight: 700, color: "#d97706" }}
-                >
-                  {summary.late_days || 0}
-                </div>
+              <div style={{ padding: 10, background: "#fef3c7", borderRadius: 8, textAlign: "center" }}>
+                <div style={{ fontSize: 10, color: "#6b7280", fontWeight: 600, textTransform: "uppercase" }}>Late</div>
+                <div style={{ fontSize: 20, fontWeight: 700, color: "#d97706" }}>{summary.late_days || 0}</div>
               </div>
             </div>
             <div className="col-6 col-md">
-              <div
-                style={{
-                  padding: 10,
-                  background: "#fef2f2",
-                  borderRadius: 8,
-                  textAlign: "center",
-                }}
-              >
-                <div
-                  style={{
-                    fontSize: 10,
-                    color: "#6b7280",
-                    fontWeight: 600,
-                    textTransform: "uppercase",
-                  }}
-                >
-                  Early
-                </div>
-                <div
-                  style={{ fontSize: 20, fontWeight: 700, color: "#dc2626" }}
-                >
-                  {summary.early_logout_days || 0}
-                </div>
+              <div style={{ padding: 10, background: "#fef2f2", borderRadius: 8, textAlign: "center" }}>
+                <div style={{ fontSize: 10, color: "#6b7280", fontWeight: 600, textTransform: "uppercase" }}>Early</div>
+                <div style={{ fontSize: 20, fontWeight: 700, color: "#dc2626" }}>{summary.early_logout_days || 0}</div>
               </div>
             </div>
             <div className="col-6 col-md">
-              <div
-                style={{
-                  padding: 10,
-                  background: "#eef2ff",
-                  borderRadius: 8,
-                  textAlign: "center",
-                }}
-              >
-                <div
-                  style={{
-                    fontSize: 10,
-                    color: "#6b7280",
-                    fontWeight: 600,
-                    textTransform: "uppercase",
-                  }}
-                >
-                  Hours
-                </div>
-                <div
-                  style={{
-                    fontSize: 15,
-                    fontWeight: 700,
-                    color: "#4f46e5",
-                    marginTop: 3,
-                  }}
-                >
+              <div style={{ padding: 10, background: "#eef2ff", borderRadius: 8, textAlign: "center" }}>
+                <div style={{ fontSize: 10, color: "#6b7280", fontWeight: 600, textTransform: "uppercase" }}>Hours</div>
+                <div style={{ fontSize: 15, fontWeight: 700, color: "#4f46e5", marginTop: 3 }}>
                   {formatHours(summary.total_hours || 0)}
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Records — Desktop table + Mobile cards */}
           <div
             style={{
               maxHeight: 350,
@@ -395,31 +412,17 @@ const EmployeeReportModal = ({ open, onClose, employee }) => {
             }}
           >
             {loading ? (
-              <div
-                className="text-center py-4"
-                style={{ color: "#6b7280" }}
-              >
+              <div className="text-center py-4" style={{ color: "#6b7280" }}>
                 <div className="spinner-border spinner-border-sm me-2" />
                 Loading...
               </div>
             ) : data.records.length === 0 ? (
-              <div
-                className="text-center py-4"
-                style={{ color: "#6b7280" }}
-              >
-                <CalendarIcon
-                  size={32}
-                  style={{
-                    display: "block",
-                    margin: "0 auto 8px",
-                    opacity: 0.4,
-                  }}
-                />
+              <div className="text-center py-4" style={{ color: "#6b7280" }}>
+                <CalendarIcon size={32} style={{ display: "block", margin: "0 auto 8px", opacity: 0.4 }} />
                 No records this month
               </div>
             ) : (
               <>
-                {/* Desktop Table */}
                 <div className="d-none d-md-block">
                   <table className="erp-table" style={{ fontSize: 12.5 }}>
                     <thead style={{ position: "sticky", top: 0, zIndex: 1 }}>
@@ -468,9 +471,7 @@ const EmployeeReportModal = ({ open, onClose, employee }) => {
                                 {formatTime(r.check_in)}
                               </span>
                               {r.is_late && (
-                                <div
-                                  style={{ fontSize: 10, color: "#dc2626" }}
-                                >
+                                <div style={{ fontSize: 10, color: "#dc2626" }}>
                                   Late {formatMinutes(r.late_minutes)}
                                 </div>
                               )}
@@ -478,9 +479,7 @@ const EmployeeReportModal = ({ open, onClose, employee }) => {
                             <td style={{ padding: "8px 10px" }}>
                               <span
                                 style={{
-                                  color: r.is_early_logout
-                                    ? "#dc2626"
-                                    : "#d97706",
+                                  color: r.is_early_logout ? "#dc2626" : "#d97706",
                                   fontWeight: 600,
                                   fontVariantNumeric: "tabular-nums",
                                 }}
@@ -488,61 +487,29 @@ const EmployeeReportModal = ({ open, onClose, employee }) => {
                                 {formatTime(r.check_out)}
                               </span>
                               {r.is_early_logout && (
-                                <div
-                                  style={{ fontSize: 10, color: "#dc2626" }}
-                                >
+                                <div style={{ fontSize: 10, color: "#dc2626" }}>
                                   Early {formatMinutes(r.early_minutes)}
                                 </div>
                               )}
                             </td>
-                            <td
-                              style={{
-                                padding: "8px 10px",
-                                fontWeight: 600,
-                                fontVariantNumeric: "tabular-nums",
-                              }}
-                            >
+                            <td style={{ padding: "8px 10px", fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
                               {formatHours(r.working_hours)}
                             </td>
                             <td style={{ padding: "8px 10px" }}>
                               {r.is_late && r.is_early_logout ? (
-                                <span
-                                  className="erp-badge"
-                                  style={{
-                                    background: "#fee2e2",
-                                    color: "#991b1b",
-                                    fontSize: 10,
-                                  }}
-                                >
+                                <span className="erp-badge" style={{ background: "#fee2e2", color: "#991b1b", fontSize: 10 }}>
                                   Late+Early
                                 </span>
                               ) : r.is_late ? (
-                                <span
-                                  className="erp-badge"
-                                  style={{
-                                    background: "#fef3c7",
-                                    color: "#92400e",
-                                    fontSize: 10,
-                                  }}
-                                >
+                                <span className="erp-badge" style={{ background: "#fef3c7", color: "#92400e", fontSize: 10 }}>
                                   Late
                                 </span>
                               ) : r.is_early_logout ? (
-                                <span
-                                  className="erp-badge"
-                                  style={{
-                                    background: "#fef3c7",
-                                    color: "#92400e",
-                                    fontSize: 10,
-                                  }}
-                                >
+                                <span className="erp-badge" style={{ background: "#fef3c7", color: "#92400e", fontSize: 10 }}>
                                   Early
                                 </span>
                               ) : (
-                                <span
-                                  className="erp-badge erp-badge-green"
-                                  style={{ fontSize: 10 }}
-                                >
+                                <span className="erp-badge erp-badge-green" style={{ fontSize: 10 }}>
                                   Present
                                 </span>
                               )}
@@ -554,7 +521,6 @@ const EmployeeReportModal = ({ open, onClose, employee }) => {
                   </table>
                 </div>
 
-                {/* Mobile Cards */}
                 <div className="d-md-none" style={{ padding: 10 }}>
                   {data.records.map((r) => {
                     const isAccidentalWfh =
@@ -572,183 +538,44 @@ const EmployeeReportModal = ({ open, onClose, employee }) => {
                           fontFamily: FONT,
                         }}
                       >
-                        <div
-                          style={{
-                            display: "flex",
-                            justifyContent: "space-between",
-                            alignItems: "flex-start",
-                            marginBottom: 10,
-                            gap: 8,
-                          }}
-                        >
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 10, gap: 8 }}>
                           <div>
-                            <div
-                              style={{
-                                fontWeight: 700,
-                                fontSize: 13,
-                                color: "#0f172a",
-                              }}
-                            >
+                            <div style={{ fontWeight: 700, fontSize: 13, color: "#0f172a" }}>
                               {formatDateShort(r.date)}
                             </div>
                             {isAccidentalWfh && (
-                              <div
-                                style={{
-                                  marginTop: 4,
-                                  display: "inline-block",
-                                  padding: "2px 7px",
-                                  borderRadius: 5,
-                                  background: "#e0f2fe",
-                                  color: "#0369a1",
-                                  fontSize: 10,
-                                  fontWeight: 700,
-                                }}
-                              >
+                              <div style={{ marginTop: 4, display: "inline-block", padding: "2px 7px", borderRadius: 5, background: "#e0f2fe", color: "#0369a1", fontSize: 10, fontWeight: 700 }}>
                                 Accidental Work From Home
                               </div>
                             )}
                           </div>
                           {r.is_late && r.is_early_logout ? (
-                            <span
-                              className="erp-badge"
-                              style={{
-                                background: "#fee2e2",
-                                color: "#991b1b",
-                                fontSize: 10,
-                              }}
-                            >
-                              Late+Early
-                            </span>
+                            <span className="erp-badge" style={{ background: "#fee2e2", color: "#991b1b", fontSize: 10 }}>Late+Early</span>
                           ) : r.is_late ? (
-                            <span
-                              className="erp-badge"
-                              style={{
-                                background: "#fef3c7",
-                                color: "#92400e",
-                                fontSize: 10,
-                              }}
-                            >
-                              Late
-                            </span>
+                            <span className="erp-badge" style={{ background: "#fef3c7", color: "#92400e", fontSize: 10 }}>Late</span>
                           ) : r.is_early_logout ? (
-                            <span
-                              className="erp-badge"
-                              style={{
-                                background: "#fef3c7",
-                                color: "#92400e",
-                                fontSize: 10,
-                              }}
-                            >
-                              Early
-                            </span>
+                            <span className="erp-badge" style={{ background: "#fef3c7", color: "#92400e", fontSize: 10 }}>Early</span>
                           ) : (
-                            <span
-                              className="erp-badge erp-badge-green"
-                              style={{ fontSize: 10 }}
-                            >
-                              Present
-                            </span>
+                            <span className="erp-badge erp-badge-green" style={{ fontSize: 10 }}>Present</span>
                           )}
                         </div>
 
-                        <div
-                          style={{
-                            display: "grid",
-                            gridTemplateColumns: "1fr 1fr",
-                            gap: "8px 12px",
-                            fontSize: 12.5,
-                          }}
-                        >
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px 12px", fontSize: 12.5 }}>
                           <div>
-                            <div
-                              style={{
-                                fontSize: 10,
-                                color: "#94a3b8",
-                                fontWeight: 700,
-                                textTransform: "uppercase",
-                                letterSpacing: 0.3,
-                              }}
-                            >
-                              Check In
-                            </div>
-                            <div
-                              style={{
-                                fontWeight: 600,
-                                marginTop: 2,
-                                color: r.is_late ? "#dc2626" : "#059669",
-                                fontVariantNumeric: "tabular-nums",
-                              }}
-                            >
+                            <div style={{ fontSize: 10, color: "#94a3b8", fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.3 }}>Check In</div>
+                            <div style={{ fontWeight: 600, marginTop: 2, color: r.is_late ? "#dc2626" : "#059669", fontVariantNumeric: "tabular-nums" }}>
                               {formatTime(r.check_in)}
                             </div>
-                            {r.is_late && (
-                              <div
-                                style={{
-                                  fontSize: 10,
-                                  color: "#dc2626",
-                                  marginTop: 1,
-                                }}
-                              >
-                                Late {formatMinutes(r.late_minutes)}
-                              </div>
-                            )}
                           </div>
                           <div>
-                            <div
-                              style={{
-                                fontSize: 10,
-                                color: "#94a3b8",
-                                fontWeight: 700,
-                                textTransform: "uppercase",
-                                letterSpacing: 0.3,
-                              }}
-                            >
-                              Check Out
-                            </div>
-                            <div
-                              style={{
-                                fontWeight: 600,
-                                marginTop: 2,
-                                color: r.is_early_logout
-                                  ? "#dc2626"
-                                  : "#d97706",
-                                fontVariantNumeric: "tabular-nums",
-                              }}
-                            >
+                            <div style={{ fontSize: 10, color: "#94a3b8", fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.3 }}>Check Out</div>
+                            <div style={{ fontWeight: 600, marginTop: 2, color: r.is_early_logout ? "#dc2626" : "#d97706", fontVariantNumeric: "tabular-nums" }}>
                               {formatTime(r.check_out)}
                             </div>
-                            {r.is_early_logout && (
-                              <div
-                                style={{
-                                  fontSize: 10,
-                                  color: "#dc2626",
-                                  marginTop: 1,
-                                }}
-                              >
-                                Early {formatMinutes(r.early_minutes)}
-                              </div>
-                            )}
                           </div>
                           <div>
-                            <div
-                              style={{
-                                fontSize: 10,
-                                color: "#94a3b8",
-                                fontWeight: 700,
-                                textTransform: "uppercase",
-                                letterSpacing: 0.3,
-                              }}
-                            >
-                              Hours
-                            </div>
-                            <div
-                              style={{
-                                fontWeight: 700,
-                                marginTop: 2,
-                                color: "#4f46e5",
-                                fontVariantNumeric: "tabular-nums",
-                              }}
-                            >
+                            <div style={{ fontSize: 10, color: "#94a3b8", fontWeight: 700, textTransform: "uppercase", letterSpacing: 0.3 }}>Hours</div>
+                            <div style={{ fontWeight: 700, marginTop: 2, color: "#4f46e5", fontVariantNumeric: "tabular-nums" }}>
                               {formatHours(r.working_hours)}
                             </div>
                           </div>
@@ -773,11 +600,13 @@ const Attendance = () => {
   const [data, setData] = useState({ records: [], summary: {} });
   const [departments, setDepartments] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [toast, setToast] = useState(null);
+
   const getTodayDateStr = () => {
     const d = new Date();
     const year = d.getFullYear();
-    const month = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
+    const month = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
     return `${year}-${month}-${day}`;
   };
 
@@ -786,6 +615,17 @@ const Attendance = () => {
   const [filterWorkMode, setFilterWorkMode] = useState("ALL");
   const [search, setSearch] = useState("");
   const [reportEmployee, setReportEmployee] = useState(null);
+
+  // Manual Edit Time Modal State
+  const [editTarget, setEditTarget] = useState(null);
+  const [editForm, setEditForm] = useState({
+    check_in: "",
+    check_out: "",
+    check_in_2: "",
+    check_out_2: "",
+    notes: "",
+  });
+  const [editSaving, setEditSaving] = useState(false);
 
   useEffect(() => {
     deptApi
@@ -811,6 +651,59 @@ const Attendance = () => {
     return () => clearTimeout(t);
   }, [load]);
 
+  const openEditModal = (e, record) => {
+    e.stopPropagation();
+    setEditTarget(record);
+    setEditForm({
+      check_in: toTimeInputValue(record.check_in),
+      check_out: toTimeInputValue(record.check_out),
+      check_in_2: toTimeInputValue(record.check_in_2),
+      check_out_2: toTimeInputValue(record.check_out_2),
+      notes: "",
+    });
+  };
+
+  const handleSaveManualEdit = async () => {
+    if (!editTarget) return;
+    if (!editForm.check_in && !editForm.check_out) {
+      setToast({
+        message: "Please enter at least Check-In or Check-Out time",
+        type: "error",
+      });
+      return;
+    }
+
+    setEditSaving(true);
+    try {
+      const payload = {
+        date: editTarget.date || selectedDate,
+        check_in: editForm.check_in || null,
+        check_out: editForm.check_out || null,
+        notes: editForm.notes.trim(),
+      };
+      if (editForm.check_in_2 || editForm.check_out_2 || editTarget.check_in_2 || editTarget.check_out_2) {
+        payload.check_in_2 = editForm.check_in_2 || null;
+        payload.check_out_2 = editForm.check_out_2 || null;
+      }
+
+      const res = await api.manualEditAttendance(editTarget.employee_id, payload);
+      const updatedHours = res?.data?.record?.working_hours;
+      setToast({
+        message: `Attendance updated! Working hours: ${formatHours(updatedHours)}`,
+        type: "success",
+      });
+      setEditTarget(null);
+      load();
+    } catch (err) {
+      setToast({
+        message: err?.response?.data?.error || "Failed to update attendance",
+        type: "error",
+      });
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
   const summary = data.summary || {};
   const filteredRecords =
     filterWorkMode === "ACCIDENTAL_WFH"
@@ -819,14 +712,19 @@ const Attendance = () => {
         )
       : data.records || [];
 
+  const livePreviewHrs = previewWorkingHours(
+    editForm.check_in,
+    editForm.check_out,
+    editForm.check_in_2,
+    editForm.check_out_2
+  );
+
   return (
     <Layout>
       <style>{`
-        /* Global Inter font for this page */
         .att-page * { font-family: ${FONT}; }
         .att-page { font-family: ${FONT}; }
 
-        /* Mobile mini card */
         .att-mobile-card {
           padding: 14px;
           border: 1px solid #e2e8f0;
@@ -1003,10 +901,7 @@ const Attendance = () => {
         </div>
 
         {loading ? (
-          <div
-            className="erp-card text-center py-5"
-            style={{ color: "#6b7280" }}
-          >
+          <div className="erp-card text-center py-5" style={{ color: "#6b7280" }}>
             <div className="spinner-border spinner-border-sm me-2" />
             Loading attendance...
           </div>
@@ -1037,6 +932,7 @@ const Attendance = () => {
                       <th>Check Out</th>
                       <th>Working Hours</th>
                       <th>Status</th>
+                      <th style={{ width: 90 }}>Action</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1074,9 +970,7 @@ const Attendance = () => {
                                 <div style={{ fontWeight: 600 }}>
                                   {r.employee_name}
                                 </div>
-                                <div
-                                  style={{ fontSize: 12, color: "#6b7280" }}
-                                >
+                                <div style={{ fontSize: 12, color: "#6b7280" }}>
                                   {r.employee_code}
                                 </div>
                                 {isAccidentalWfh && (
@@ -1179,6 +1073,21 @@ const Attendance = () => {
                               <span className="erp-badge erp-badge-gray">● Absent</span>
                             )}
                           </td>
+                          <td onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              className="erp-icon-btn"
+                              onClick={(e) => openEditModal(e, r)}
+                              title="Edit Check-In / Check-Out Time"
+                              style={{
+                                color: "#4f46e5",
+                                background: "#eef2ff",
+                                borderColor: "#c7d2fe",
+                              }}
+                            >
+                              <Edit2 size={14} />
+                            </button>
+                          </td>
                         </tr>
                       );
                     })}
@@ -1266,7 +1175,7 @@ const Attendance = () => {
                           </div>
                         )}
                       </div>
-                      <div style={{ flexShrink: 0 }}>
+                      <div style={{ flexShrink: 0, display: "flex", alignItems: "center", gap: 6 }}>
                         {r.status === "PRESENT" && (
                           <span className="erp-badge erp-badge-green">● Present</span>
                         )}
@@ -1354,6 +1263,32 @@ const Attendance = () => {
                         </div>
                       </div>
                     </div>
+
+                    <div
+                      style={{
+                        marginTop: 10,
+                        paddingTop: 10,
+                        borderTop: "1px dashed #e2e8f0",
+                        display: "flex",
+                        justifyContent: "flex-end",
+                      }}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <button
+                        type="button"
+                        className="erp-btn erp-btn-outline"
+                        onClick={(e) => openEditModal(e, r)}
+                        style={{
+                          fontSize: 12,
+                          padding: "5px 12px",
+                          color: "#4f46e5",
+                          borderColor: "#c7d2fe",
+                          background: "#eef2ff",
+                        }}
+                      >
+                        <Edit2 size={13} /> Edit Time
+                      </button>
+                    </div>
                   </div>
                 );
               })}
@@ -1367,6 +1302,165 @@ const Attendance = () => {
           onClose={() => setReportEmployee(null)}
           employee={reportEmployee}
         />
+
+        {/* Manual Edit Time Modal */}
+        <Modal
+          open={!!editTarget}
+          onClose={() => setEditTarget(null)}
+          title="Edit Attendance Time"
+          footer={
+            <>
+              <button
+                type="button"
+                className="erp-btn erp-btn-outline"
+                onClick={() => setEditTarget(null)}
+                style={{ fontFamily: FONT }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="erp-btn erp-btn-primary"
+                onClick={handleSaveManualEdit}
+                disabled={editSaving}
+                style={{ fontFamily: FONT }}
+              >
+                <Save size={14} />
+                {editSaving ? "Saving..." : "Save & Recalculate"}
+              </button>
+            </>
+          }
+        >
+          {editTarget && (
+            <div style={{ fontFamily: FONT }}>
+              <div
+                style={{
+                  padding: 12,
+                  background: "#f8fafc",
+                  border: "1px solid #e2e8f0",
+                  borderRadius: 8,
+                  marginBottom: 16,
+                }}
+              >
+                <div style={{ fontWeight: 700, fontSize: 14, color: "#0f172a" }}>
+                  {editTarget.employee_name}
+                </div>
+                <div style={{ fontSize: 12, color: "#64748b", marginTop: 2 }}>
+                  {editTarget.employee_code} • {formatDateLong(editTarget.date || selectedDate)}
+                </div>
+
+                {/* Employee Shift Timing */}
+                <div
+                  style={{
+                    marginTop: 8,
+                    paddingTop: 8,
+                    borderTop: "1px dashed #e2e8f0",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 6,
+                    fontSize: 12,
+                    color: "#4338ca",
+                    fontWeight: 600,
+                  }}
+                >
+                  <Clock size={13} />
+                  <span>
+                    Shift: {editTarget.shift_name || "Default Shift"}
+                    {editTarget.shift_start && editTarget.shift_end
+                      ? ` (${formatShiftTime12(editTarget.shift_start)} - ${formatShiftTime12(editTarget.shift_end)})`
+                      : ""}
+                  </span>
+                </div>
+              </div>
+
+              <div className="row g-3 mb-3">
+                <div className="col-12 col-sm-6">
+                  <label className="erp-label">Check-In Time (12h)</label>
+                  <Time12Input
+                    value={editForm.check_in}
+                    onChange={(val) =>
+                      setEditForm((prev) => ({ ...prev, check_in: val }))
+                    }
+                  />
+                </div>
+                <div className="col-12 col-sm-6">
+                  <label className="erp-label">Check-Out Time (12h)</label>
+                  <Time12Input
+                    value={editForm.check_out}
+                    onChange={(val) =>
+                      setEditForm((prev) => ({ ...prev, check_out: val }))
+                    }
+                  />
+                </div>
+              </div>
+
+              {(editTarget.check_in_2 || editTarget.check_out_2) && (
+                <div className="row g-3 mb-3">
+                  <div className="col-12 col-sm-6">
+                    <label className="erp-label">Shift 2 Check-In (12h)</label>
+                    <Time12Input
+                      value={editForm.check_in_2}
+                      onChange={(val) =>
+                        setEditForm((prev) => ({ ...prev, check_in_2: val }))
+                      }
+                    />
+                  </div>
+                  <div className="col-12 col-sm-6">
+                    <label className="erp-label">Shift 2 Check-Out (12h)</label>
+                    <Time12Input
+                      value={editForm.check_out_2}
+                      onChange={(val) =>
+                        setEditForm((prev) => ({ ...prev, check_out_2: val }))
+                      }
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div
+                style={{
+                  padding: "10px 14px",
+                  borderRadius: 8,
+                  background: "#eef2ff",
+                  border: "1px solid #c7d2fe",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  marginBottom: 14,
+                }}
+              >
+                <span style={{ fontSize: 12.5, fontWeight: 600, color: "#3730a3" }}>
+                  Recalculated Working Hours
+                </span>
+                <span style={{ fontSize: 15, fontWeight: 800, color: "#4f46e5" }}>
+                  {formatHours(livePreviewHrs)}
+                </span>
+              </div>
+
+              <div className="mb-2">
+                <label className="erp-label">Correction Note (Optional)</label>
+                <textarea
+                  className="erp-input"
+                  rows={2}
+                  placeholder="e.g., Employee forgot to punch out, corrected per shift end time"
+                  value={editForm.notes}
+                  onChange={(e) =>
+                    setEditForm((prev) => ({ ...prev, notes: e.target.value }))
+                  }
+                  style={{ resize: "vertical" }}
+                />
+              </div>
+            </div>
+          )}
+        </Modal>
+
+        {toast && (
+          <Toast
+            message={toast.message}
+            type={toast.type}
+            onClose={() => setToast(null)}
+          />
+        )}
       </div>
     </Layout>
   );

@@ -1,5 +1,5 @@
 import re
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, make_response
 from app.middleware.auth_middleware import token_required, role_required
 from app.services import attendance_service as svc
 
@@ -16,6 +16,16 @@ def is_mobile_request():
         return True
     ua = request.headers.get("User-Agent", "")
     return bool(MOBILE_UA_REGEX.search(ua))
+
+
+@attendance_bp.before_request
+def handle_options_preflight():
+    if request.method == "OPTIONS":
+        res = make_response("", 204)
+        res.headers["Access-Control-Allow-Origin"] = "*"
+        res.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
+        res.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
+        return res
 
 
 # ============================================
@@ -48,10 +58,10 @@ def check_in():
     employee_id = request.user.get("employee_id")
     if not employee_id:
         return jsonify({"error": "Employee ID not found"}), 400
-    
+
     data = request.get_json() or {}
     is_second_shift = data.get("is_second_shift", False)
-    
+
     try:
         result = svc.check_in(employee_id, is_second_shift=is_second_shift)
         return jsonify({"message": "Checked in successfully", **result}), 201
@@ -111,6 +121,17 @@ def my_monthly():
     return jsonify(svc.get_employee_monthly_report(employee_id, year, month)), 200
 
 
+@attendance_bp.route("/my-accidental-wfh", methods=["GET"])
+@token_required
+def my_accidental_wfh():
+    """Employee: Get all Accidental WFH attendance records across all months."""
+    employee_id = request.user.get("employee_id")
+    if not employee_id:
+        return jsonify({"error": "Employee ID not found"}), 400
+
+    return jsonify(svc.get_employee_accidental_wfh(employee_id)), 200
+
+
 # ============================================
 # Manager routes
 # ============================================
@@ -151,12 +172,23 @@ def employee_monthly(emp_id):
     if not data:
         return jsonify({"error": "Employee not found"}), 404
     return jsonify(data), 200
-@attendance_bp.route("/my-accidental-wfh", methods=["GET"])
-@token_required
-def my_accidental_wfh():
-    """Employee: Get all Accidental WFH attendance records across all months."""
-    employee_id = request.user.get("employee_id")
-    if not employee_id:
-        return jsonify({"error": "Employee ID not found"}), 400
 
-    return jsonify(svc.get_employee_accidental_wfh(employee_id)), 200
+
+@attendance_bp.route("/employee/<emp_id>/manual-edit", methods=["PUT", "OPTIONS"])
+@token_required
+@role_required("MANAGER")
+def manual_edit_attendance(emp_id):
+    """Manager: Manually edit employee check-in / check-out time and recalculate hours."""
+    data = request.get_json() or {}
+    editor = getattr(request, "user", {}) or {}
+    try:
+        updated = svc.manual_edit_attendance(emp_id, data, editor=editor)
+        return jsonify({
+            "message": "Attendance updated successfully",
+            "record": updated,
+        }), 200
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except Exception as e:
+        return jsonify({"error": f"Failed: {str(e)}"}), 500
+

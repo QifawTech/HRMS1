@@ -343,6 +343,19 @@ const Navbar = ({ onToggleSidebar }) => {
           .erp-top-right {
             gap: 6px;
           }
+          .erp-top-bell-wrap {
+            position: relative;
+          }
+          .erp-top-bell-wrap > div > div:last-child {
+            position: fixed !important;
+            top: 62px !important;
+            left: 12px !important;
+            right: 12px !important;
+            width: auto !important;
+            max-width: calc(100vw - 24px) !important;
+            min-width: 0 !important;
+            z-index: 1050 !important;
+          }
           .erp-top-divider {
             display: none;
           }

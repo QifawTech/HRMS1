@@ -463,7 +463,7 @@ const emptyForm = {
   work_mode: "OFFICE",
   intern_category: "",
   intern_end_date: "",
-  
+
   // ? NEW FIELDS
   dob: "",
   gender: "",
@@ -605,6 +605,16 @@ const Employees = () => {
     return () => clearTimeout(t);
   }, [load]);
 
+  const fetchNextCodeForType = useCallback(async (empType) => {
+    const normalized = (empType || "PERMANENT").toUpperCase();
+    try {
+      const res = await api.getNextCode(normalized);
+      if (res?.data?.employee_code) {
+        setForm((f) => ({ ...f, employee_code: res.data.employee_code }));
+      }
+    } catch {}
+  }, []);
+
   const openAdd = async () => {
     setEditing(null);
     setForm(emptyForm);
@@ -612,10 +622,7 @@ const Employees = () => {
     setTerminateReason("");
     setDeductionToggles({ pf: true, esi: true, pt: true, tds: true });
     setModalOpen(true);
-    try {
-      const res = await api.getNextCode();
-      setForm((f) => ({ ...f, employee_code: res.data.employee_code }));
-    } catch {}
+    await fetchNextCodeForType(emptyForm.employment_type);
   };
 
   const openEdit = (item) => {
@@ -648,7 +655,7 @@ const Employees = () => {
       intern_end_date: item.intern_end_date
         ? item.intern_end_date.split("T")[0]
         : "",
-        
+
       // Load NEW fields in Edit
       dob: item.dob ? String(item.dob).split("T")[0] : "",
       gender: item.gender || "",
@@ -660,7 +667,7 @@ const Employees = () => {
       emergency_phone: item.emergency_phone || "",
       emergency_relation: item.emergency_relation || "",
     });
-    
+
     setDeductionToggles({
       pf: s.pf_applicable !== false,
       esi: s.esi_applicable !== false,
@@ -1260,7 +1267,6 @@ const Employees = () => {
                             )}
                           </td>
 
-                          {/* ? FIXED: Phone number ah oru line la kaatka style maathiiruken */}
                           <td style={{ minWidth: 120 }}>
                             {emp.phone ? (
                               <span
@@ -1270,7 +1276,7 @@ const Employees = () => {
                                   gap: 4,
                                   fontSize: 12.5,
                                   color: "#6b7280",
-                                  whiteSpace: "nowrap", // ? Ithu dhaan mukkiyam
+                                  whiteSpace: "nowrap",
                                 }}
                               >
                                 <Phone size={12} style={{ flexShrink: 0 }} />
@@ -1375,7 +1381,6 @@ const Employees = () => {
                                 </button>
                               )}
 
-                              {/* Permanent Delete Button */}
                               <button
                                 className="erp-icon-btn"
                                 onClick={() => setDeleteTarget(emp)}
@@ -1747,7 +1752,6 @@ const Employees = () => {
                         </button>
                       )}
 
-                      {/* Permanent Delete (mobile) */}
                       <button
                         className="erp-btn flex-fill"
                         onClick={() => setDeleteTarget(emp)}
@@ -1931,7 +1935,9 @@ const Employees = () => {
               <label className="erp-label">Employee Code *</label>
               <input
                 className="erp-input"
-                placeholder="EMP001"
+                placeholder={
+                  form.employment_type === "INTERN" ? "QTINT001" : "EMP001"
+                }
                 value={form.employee_code}
                 onChange={(e) =>
                   setForm({
@@ -1949,17 +1955,20 @@ const Employees = () => {
               <select
                 className="erp-input"
                 value={form.employment_type}
-                onChange={(e) => {
+                onChange={async (e) => {
                   const nextType = e.target.value;
-                  setForm({
-                    ...form,
+                  setForm((prev) => ({
+                    ...prev,
                     employment_type: nextType,
                     work_mode: nextType === "INTERN" ? "WFH" : "OFFICE",
                     intern_category:
                       nextType === "INTERN"
-                        ? form.intern_category || "STANDARD"
+                        ? prev.intern_category || "STANDARD"
                         : "",
-                  });
+                  }));
+                  if (!editing) {
+                    await fetchNextCodeForType(nextType);
+                  }
                 }}
                 style={{ fontFamily: FONT }}
               >
@@ -2448,7 +2457,7 @@ const Employees = () => {
                       const tds =
                         (total * (payrollSettings.tds_percent || 0)) / 100;
                       const insAmt = monthlyInsurance;
-                      
+
                       const activePF = deductionToggles.pf ? pf : 0;
                       const activeESI = deductionToggles.esi ? esi : 0;
                       const activePT = deductionToggles.pt ? pt : 0;
@@ -2568,14 +2577,14 @@ const Employees = () => {
                             >
                               Monthly Deductions (Check to Apply)
                             </div>
-                            
+
                             <div style={{ display: "flex", flexDirection: "column", gap: 10, fontSize: 12, color: "#64748b" }}>
                               <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
-                                <input 
-                                  type="checkbox" 
-                                  checked={deductionToggles.pf} 
-                                  onChange={(e) => setDeductionToggles(prev => ({ ...prev, pf: e.target.checked }))} 
-                                  style={{ accentColor: "#4f46e5", width: 15, height: 15 }} 
+                                <input
+                                  type="checkbox"
+                                  checked={deductionToggles.pf}
+                                  onChange={(e) => setDeductionToggles(prev => ({ ...prev, pf: e.target.checked }))}
+                                  style={{ accentColor: "#4f46e5", width: 15, height: 15 }}
                                 />
                                 <span style={{ flex: 1 }}>PF</span>
                                 <span style={{ fontWeight: 700, color: deductionToggles.pf ? "#dc2626" : "#9ca3af" }}>
@@ -2584,11 +2593,11 @@ const Employees = () => {
                               </label>
 
                               <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
-                                <input 
-                                  type="checkbox" 
-                                  checked={deductionToggles.esi} 
-                                  onChange={(e) => setDeductionToggles(prev => ({ ...prev, esi: e.target.checked }))} 
-                                  style={{ accentColor: "#4f46e5", width: 15, height: 15 }} 
+                                <input
+                                  type="checkbox"
+                                  checked={deductionToggles.esi}
+                                  onChange={(e) => setDeductionToggles(prev => ({ ...prev, esi: e.target.checked }))}
+                                  style={{ accentColor: "#4f46e5", width: 15, height: 15 }}
                                 />
                                 <span style={{ flex: 1 }}>ESI</span>
                                 <span style={{ fontWeight: 700, color: deductionToggles.esi ? "#dc2626" : "#9ca3af" }}>
@@ -2597,11 +2606,11 @@ const Employees = () => {
                               </label>
 
                               <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
-                                <input 
-                                  type="checkbox" 
-                                  checked={deductionToggles.pt} 
-                                  onChange={(e) => setDeductionToggles(prev => ({ ...prev, pt: e.target.checked }))} 
-                                  style={{ accentColor: "#4f46e5", width: 15, height: 15 }} 
+                                <input
+                                  type="checkbox"
+                                  checked={deductionToggles.pt}
+                                  onChange={(e) => setDeductionToggles(prev => ({ ...prev, pt: e.target.checked }))}
+                                  style={{ accentColor: "#4f46e5", width: 15, height: 15 }}
                                 />
                                 <span style={{ flex: 1 }}>PT</span>
                                 <span style={{ fontWeight: 700, color: deductionToggles.pt ? "#dc2626" : "#9ca3af" }}>
@@ -2610,11 +2619,11 @@ const Employees = () => {
                               </label>
 
                               <label style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
-                                <input 
-                                  type="checkbox" 
-                                  checked={deductionToggles.tds} 
-                                  onChange={(e) => setDeductionToggles(prev => ({ ...prev, tds: e.target.checked }))} 
-                                  style={{ accentColor: "#4f46e5", width: 15, height: 15 }} 
+                                <input
+                                  type="checkbox"
+                                  checked={deductionToggles.tds}
+                                  onChange={(e) => setDeductionToggles(prev => ({ ...prev, tds: e.target.checked }))}
+                                  style={{ accentColor: "#4f46e5", width: 15, height: 15 }}
                                 />
                                 <span style={{ flex: 1 }}>TDS</span>
                                 <span style={{ fontWeight: 700, color: deductionToggles.tds ? "#dc2626" : "#9ca3af" }}>
