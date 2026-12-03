@@ -54,6 +54,25 @@ jobs:
           username: ${{ secrets.EC2_USER }}
           key: ${{ secrets.EC2_SSH_KEY }}
           script: |
+            set -e
             cd ~/HRMS1
             git fetch origin main
             git reset --hard origin/main
+            cd ~/HRMS1/backend
+            if [ -f venv/bin/python3 ] && venv/bin/python3 -c "import flask" 2>/dev/null; then
+              . venv/bin/activate
+              pip install -r requirements.txt --quiet
+            fi
+            pkill -f "[p]ython3.*[r]un\.py" || true
+            sleep 2
+            nohup python3 -u run.py > app.log 2>&1 < /dev/null &
+            for i in 1 2 3 4 5 6; do
+              if python3 -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=2)" 2>/dev/null; then
+                echo "Backend started and healthy!"
+                exit 0
+              fi
+              sleep 2
+            done
+            echo "Backend failed to start! Recent app.log:"
+            tail -n 30 app.log || true
+            exit 1
