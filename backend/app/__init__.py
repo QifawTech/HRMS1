@@ -7,16 +7,11 @@ import os
 
 def _get_allowed_origins():
     raw = (os.getenv("ALLOWED_ORIGINS") or "").strip()
-    if not raw:
-        return [
-            "http://localhost:3000",
-            "http://127.0.0.1:3000",
-            "http://localhost:5173",
-            "http://127.0.0.1:5173",
-        ]
     if raw == "*":
         return "*"
-    return [origin.strip() for origin in raw.split(",") if origin.strip()]
+    if raw:
+        return [origin.strip() for origin in raw.split(",") if origin.strip()]
+    return Config.CORS_ORIGIN
 
 
 def create_app():
