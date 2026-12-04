@@ -1,3 +1,4 @@
+import math
 from datetime import datetime, date, time, timedelta
 from bson import ObjectId
 from bson.errors import InvalidId
@@ -26,6 +27,70 @@ def _fmt_dt(dt):
     if hasattr(dt, "isoformat"):
         return dt.isoformat()
     return str(dt)
+
+
+def _haversine_meters(lat1, lon1, lat2, lon2):
+    """Calculate distance in meters between two GPS coordinates."""
+    r = 6371000.0
+    phi1 = math.radians(lat1)
+    phi2 = math.radians(lat2)
+    d_phi = math.radians(lat2 - lat1)
+    d_lambda = math.radians(lon2 - lon1)
+
+    a = (
+        math.sin(d_phi / 2.0) ** 2
+        + math.cos(phi1) * math.cos(phi2) * (math.sin(d_lambda / 2.0) ** 2)
+    )
+    c = 2.0 * math.atan2(math.sqrt(a), math.sqrt(1.0 - a))
+    return r * c
+
+
+def _validate_office_geofence(work_mode, latitude=None, longitude=None):
+    """
+    Enforce office geo-fencing radius for OFFICE work_mode employees.
+    Skips check for WFH or ACCIDENTAL_WFH.
+    """
+    if (work_mode or "").upper() != "OFFICE":
+        return
+
+    try:
+        from app.services.settings_service import get_settings
+        s = get_settings() or {}
+    except Exception:
+        s = {}
+
+    allowed_radius = float(s.get("allowed_radius_meters") or 0)
+    raw_lat = s.get("company_latitude")
+    raw_lon = s.get("company_longitude")
+
+    if allowed_radius <= 0 or raw_lat in (None, "") or raw_lon in (None, ""):
+        return
+
+    try:
+        office_lat = float(raw_lat)
+        office_lon = float(raw_lon)
+    except (ValueError, TypeError):
+        return
+
+    if latitude is None or longitude is None or latitude == "" or longitude == "":
+        raise ValueError(
+            "Location permission/coordinates required for Office check-in. Please enable GPS/location and try again."
+        )
+
+    try:
+        emp_lat = float(latitude)
+        emp_lon = float(longitude)
+    except (ValueError, TypeError):
+        raise ValueError("Invalid location coordinates received.")
+
+    if not (-90.0 <= emp_lat <= 90.0 and -180.0 <= emp_lon <= 180.0):
+        raise ValueError("Location coordinates out of valid range.")
+
+    distance_m = _haversine_meters(office_lat, office_lon, emp_lat, emp_lon)
+    if distance_m > allowed_radius:
+        raise ValueError(
+            f"You are outside the allowed office radius ({int(round(distance_m))}m away; allowed {int(round(allowed_radius))}m). Switch to WFH or move closer to office."
+        )
 
 
 def _get_employee_work_mode(employee_id):
@@ -239,7 +304,6 @@ def get_today_status(employee_id):
     today_record = attendance().find_one({"employee_id": {"$in": id_filter}, "date": today})
     open_session = _find_open_session(employee_id)
 
-    # Build open_session info for frontend
     open_session_info = None
     if open_session:
         open_session_info = {
@@ -295,7 +359,7 @@ def get_today_status(employee_id):
     }
 
 
-def check_in(employee_id, is_second_shift=False):
+def check_in(employee_id, is_second_shift=False, latitude=None, longitude=None):
     oid = _oid(employee_id)
     if not oid:
         raise ValueError("Invalid employee ID")
@@ -303,6 +367,9 @@ def check_in(employee_id, is_second_shift=False):
     today = _now().date().isoformat()
     now = _now()
     work_mode = _resolve_attendance_work_mode(employee_id, today)
+
+    # Enforce geo-fence radius for OFFICE check-in
+    _validate_office_geofence(work_mode, latitude=latitude, longitude=longitude)
 
     if is_second_shift:
         record = _find_open_session_2(employee_id)
@@ -614,7 +681,6 @@ def get_attendance_by_date(target_date=None, department_id=None, search=None):
             shift_start = f"{sh_h:02d}:{sh_m:02d}"
             shift_end = f"{eh_h:02d}:{eh_m:02d}"
 
-        # Check status considering split shift
         is_working = False
         if att:
             if att.get("check_in") and not att.get("check_out"):
@@ -756,7 +822,7 @@ def get_monthly_summary(employee_id, year=None, month=None):
     end_count = min(last_day, today) if (year == today.year and month == today.month) else last_day
 
     while d <= end_count:
-        if d.weekday() < 5:  # Monday to Friday
+        if d.weekday() < 5:
             weekday_count += 1
         d += timedelta(days=1)
 
@@ -897,14 +963,12 @@ def _parse_time_on_date(date_str, time_val, tzinfo=None):
     if not val:
         return None
 
-    # Full ISO datetime string
     if "T" in val:
         dt = datetime.fromisoformat(val.replace("Z", "+00:00"))
         if tzinfo and dt.tzinfo is None:
             dt = dt.replace(tzinfo=tzinfo)
         return dt
 
-    # 'HH:MM' or 'HH:MM:SS'
     parts = val.split(":")
     if len(parts) < 2:
         raise ValueError(f"Invalid time format: {val}. Use HH:MM")
@@ -939,7 +1003,6 @@ def manual_edit_attendance(employee_id, data, editor=None):
         "date": target_date,
     })
 
-    # Resolve check_in / check_out (keep existing if key not sent)
     if "check_in" in data:
         cin = _parse_time_on_date(target_date, data.get("check_in"), tzinfo)
     else:
@@ -960,7 +1023,6 @@ def manual_edit_attendance(employee_id, data, editor=None):
     else:
         cout2 = existing.get("check_out_2") if existing else None
 
-    # Normalize tzinfo if existing datetime was stored naive/aware
     def _align_tz(dt_obj):
         if not dt_obj:
             return None
@@ -977,25 +1039,21 @@ def manual_edit_attendance(employee_id, data, editor=None):
     cin2 = _align_tz(cin2)
     cout2 = _align_tz(cout2)
 
-    # Night shift support: if checkout time is earlier than checkin, move checkout to next day
     if cin and cout and cout < cin:
         cout = cout + timedelta(days=1)
     if cin2 and cout2 and cout2 < cin2:
         cout2 = cout2 + timedelta(days=1)
 
-    # Recalculate working hours
     hours_1 = round((cout - cin).total_seconds() / 3600.0, 2) if (cin and cout) else 0.0
     hours_2 = round((cout2 - cin2).total_seconds() / 3600.0, 2) if (cin2 and cout2) else 0.0
     total_hours = round(max(0.0, hours_1) + max(0.0, hours_2), 2)
 
-    # Recalculate late & early flags
     is_late, late_minutes = _compute_late(cin, employee_id) if cin else (False, 0)
     is_early, early_minutes = (
         _compute_early(cout, employee_id, target_date, shift_part=1)
         if cout else (False, 0)
     )
 
-    # Determine status
     if (cin and not cout) or (cin2 and not cout2):
         status = "WORKING"
     elif total_hours >= 4:
@@ -1056,7 +1114,6 @@ def manual_edit_attendance(employee_id, data, editor=None):
         res = attendance().insert_one(doc)
         record_id = res.inserted_id
 
-    # Notify employee about attendance correction
     try:
         emp = employees().find_one({"_id": oid}, {"user_id": 1})
         if emp and emp.get("user_id"):

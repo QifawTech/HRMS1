@@ -59,11 +59,18 @@ def check_in():
     if not employee_id:
         return jsonify({"error": "Employee ID not found"}), 400
 
-    data = request.get_json() or {}
-    is_second_shift = data.get("is_second_shift", False)
+    data = request.get_json(silent=True) or {}
+    is_second_shift = bool(data.get("is_second_shift", False))
+    latitude = data.get("latitude")
+    longitude = data.get("longitude")
 
     try:
-        result = svc.check_in(employee_id, is_second_shift=is_second_shift)
+        result = svc.check_in(
+            employee_id,
+            is_second_shift=is_second_shift,
+            latitude=latitude,
+            longitude=longitude,
+        )
         return jsonify({"message": "Checked in successfully", **result}), 201
     except ValueError as e:
         return jsonify({"error": str(e)}), 400
@@ -81,9 +88,9 @@ def check_out():
     if not employee_id:
         return jsonify({"error": "Employee ID not found"}), 400
 
-    data = request.get_json() or {}
+    data = request.get_json(silent=True) or {}
     early_reason = data.get("early_reason")
-    is_second_shift = data.get("is_second_shift", False)
+    is_second_shift = bool(data.get("is_second_shift", False))
 
     try:
         result = svc.check_out(employee_id, early_reason, is_second_shift=is_second_shift)
@@ -179,7 +186,7 @@ def employee_monthly(emp_id):
 @role_required("MANAGER")
 def manual_edit_attendance(emp_id):
     """Manager: Manually edit employee check-in / check-out time and recalculate hours."""
-    data = request.get_json() or {}
+    data = request.get_json(silent=True) or {}
     editor = getattr(request, "user", {}) or {}
     try:
         updated = svc.manual_edit_attendance(emp_id, data, editor=editor)
@@ -191,4 +198,3 @@ def manual_edit_attendance(emp_id):
         return jsonify({"error": str(e)}), 400
     except Exception as e:
         return jsonify({"error": f"Failed: {str(e)}"}), 500
-

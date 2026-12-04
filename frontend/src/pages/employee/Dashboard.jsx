@@ -77,13 +77,13 @@ const LiveTimer = ({ startTime, isOvernight, sessionDate, baseSeconds = 0 }) => 
       const start = new Date(startTime);
       const now = new Date();
       const diff = Math.max(0, now - start);
-      
+
       const totalSeconds = Math.floor(diff / 1000) + baseSeconds;
 
       const h = Math.floor(totalSeconds / 3600);
       const m = Math.floor((totalSeconds % 3600) / 60);
       const s = totalSeconds % 60;
-      
+
       setElapsed(
         `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`
       );
@@ -206,7 +206,6 @@ const EmployeeDashboard = () => {
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState(null);
 
-  // ✅ Mobile device restriction state
   const [isMobileDevice, setIsMobileDevice] = useState(checkIsMobileDevice);
 
   useEffect(() => {
@@ -219,7 +218,6 @@ const EmployeeDashboard = () => {
     };
   }, []);
 
-  // ✅ NEW: Location checking state
   const [checkingLocation, setCheckingLocation] = useState(false);
 
   const [earlyModal, setEarlyModal] = useState(false);
@@ -325,7 +323,7 @@ const EmployeeDashboard = () => {
   // ✅ LOCATION VERIFICATION FUNCTION
   // - Initial WFH: no radius check
   // - OFFICE mode + Admin Accidental WFH ON or Approved WFH today: radius check bypassed
-  // - OFFICE mode + Admin Accidental WFH OFF: radius check enforced
+  // - OFFICE mode + Admin Accidental WFH OFF: strict radius check enforced
   // ============================================
   const verifyLocation = () => {
     return new Promise((resolve, reject) => {
@@ -333,33 +331,30 @@ const EmployeeDashboard = () => {
       const isAccidentalWfhEnabled =
         Boolean(company?.allow_wfh_access) || Boolean(today?.approved_wfh_today);
 
-      // Direct/initial WFH has no geo-fencing radius check
       if (baseMode === "WFH") {
-        resolve(true);
+        resolve(null);
         return;
       }
 
-      // Office employee granted Accidental WFH or Approved WFH today bypasses radius check
       if (baseMode === "OFFICE" && isAccidentalWfhEnabled) {
-        resolve(true);
+        resolve(null);
         return;
       }
 
-      if (!company?.company_latitude || !company?.company_longitude || !company?.allowed_radius_meters) {
-        // Settings not configured - skip check
-        resolve(true); 
-        return;
-      }
+      const allowedRadius = Number(company?.allowed_radius_meters || 0);
+      const companyLat = parseFloat(company?.company_latitude);
+      const companyLng = parseFloat(company?.company_longitude);
 
-      // If running on HTTP (insecure origin), browsers block Geolocation API completely
-      if (typeof window !== "undefined" && !window.isSecureContext) {
-        console.warn("Geolocation requires HTTPS (secure origin). Bypassing check on HTTP.");
-        resolve(true);
+      if (!allowedRadius || allowedRadius <= 0 || Number.isNaN(companyLat) || Number.isNaN(companyLng)) {
+        resolve(null);
         return;
       }
 
       if (!navigator.geolocation) {
-        setToast({ message: "Geolocation is not supported by your browser", type: "error" });
+        setToast({
+          message: "Geolocation is not supported by your browser. Please use HTTPS and allow location.",
+          type: "error",
+        });
         reject("No geolocation");
         return;
       }
@@ -368,14 +363,11 @@ const EmployeeDashboard = () => {
         (position) => {
           const empLat = position.coords.latitude;
           const empLng = position.coords.longitude;
-          const companyLat = parseFloat(company.company_latitude);
-          const companyLng = parseFloat(company.company_longitude);
-          const allowedRadius = parseInt(company.allowed_radius_meters);
 
           const distance = getDistanceInMeters(empLat, empLng, companyLat, companyLng);
 
           if (distance <= allowedRadius) {
-            resolve(true); // Allow
+            resolve({ latitude: empLat, longitude: empLng });
           } else {
             const outsideBy = Math.max(0, distance - allowedRadius);
             setToast({
@@ -390,7 +382,7 @@ const EmployeeDashboard = () => {
           if (error.code === 1) {
             msg = "Location permission denied. Please allow location in browser settings.";
           } else if (error.code === 2) {
-            msg = "Location unavailable. Please check device GPS.";
+            msg = "Location unavailable. Please check device GPS or ensure HTTPS is enabled.";
           } else if (error.code === 3) {
             msg = "Location request timed out. Please try again.";
           }
@@ -418,14 +410,17 @@ const EmployeeDashboard = () => {
     }
     setCheckingLocation(true);
     try {
-      // ✅ Location Check pannurom
-      await verifyLocation();
-      
+      const coords = await verifyLocation();
+
       setBusy(true);
-      const res = await api.checkIn({ is_second_shift: isShift2 });
+      const payload = {
+        is_second_shift: isShift2,
+        ...(coords ? { latitude: coords.latitude, longitude: coords.longitude } : {}),
+      };
+      const res = await api.checkIn(payload);
       const msg = res.data.is_late
-        ? `Checked in ${isShift2 ? '(Shift 2)' : ''} — Late by ${formatMinutes(res.data.late_minutes)}`
-        : `Checked in ${isShift2 ? '(Shift 2)' : ''} on time!`;
+        ? `Checked in ${isShift2 ? "(Shift 2)" : ""} — Late by ${formatMinutes(res.data.late_minutes)}`
+        : `Checked in ${isShift2 ? "(Shift 2)" : ""} on time!`;
       setToast({
         message: msg,
         type: res.data.is_late ? "error" : "success",
@@ -438,7 +433,7 @@ const EmployeeDashboard = () => {
       const errMsg = err.response?.data?.error || err.message || "Failed";
       if (errMsg.startsWith("OPEN_SESSION|")) {
         setToast({
-          message: `You have an open session. Please check out first.`,
+          message: "You have an open session. Please check out first.",
           type: "error",
         });
         load();
@@ -491,9 +486,9 @@ const EmployeeDashboard = () => {
       if (res.data.is_forgotten) {
         msg = `Session closed. Total working time: ${formatHours(res.data.working_hours)}`;
       } else if (res.data.is_early) {
-        msg = `Early logout ${isShift2 ? '(Shift 2)' : ''} by ${formatMinutes(res.data.early_minutes)}. Worked ${formatHours(res.data.working_hours)}`;
+        msg = `Early logout ${isShift2 ? "(Shift 2)" : ""} by ${formatMinutes(res.data.early_minutes)}. Worked ${formatHours(res.data.working_hours)}`;
       } else {
-        msg = `Checked out ${isShift2 ? '(Shift 2)' : ''} — Total Worked ${formatHours(res.data.working_hours)}`;
+        msg = `Checked out ${isShift2 ? "(Shift 2)" : ""} — Total Worked ${formatHours(res.data.working_hours)}`;
       }
       setToast({
         message: msg,
@@ -533,7 +528,7 @@ const EmployeeDashboard = () => {
     myProfile?.shift_name && myProfile?.shift_start && myProfile?.shift_end;
 
   const shiftName = hasShift ? myProfile.shift_name : "Default Shift";
-  
+
   const isSplitShift = myProfile?.shift_name?.toLowerCase().includes("custom");
 
   const shiftStartText = hasShift
@@ -788,7 +783,7 @@ const EmployeeDashboard = () => {
                 >
                   {shiftName}
                 </div>
-                
+
                 <div
                   style={{
                     fontSize: 15,
@@ -800,7 +795,7 @@ const EmployeeDashboard = () => {
                 >
                   {shiftStartText} — {shiftEndText}
                 </div>
-                
+
                 {hasShift2 && (
                   <div
                     style={{
@@ -826,15 +821,15 @@ const EmployeeDashboard = () => {
               {((hasOpenSession && openSession) || (hasCheckedIn2 && !hasCheckedOut2)) && (
                 <LiveTimer
                   startTime={
-                    hasCheckedIn2 && !hasCheckedOut2 
-                      ? today.check_in_2 
-                      : openSession?.check_in || today?.check_in 
+                    hasCheckedIn2 && !hasCheckedOut2
+                      ? today.check_in_2
+                      : openSession?.check_in || today?.check_in
                   }
                   isOvernight={hasCheckedIn2 ? false : openSession?.is_overnight}
                   sessionDate={openSession?.date || today?.date}
                   baseSeconds={
-                    hasCheckedIn2 
-                      ? Math.floor((today.working_hours || 0) * 3600) 
+                    hasCheckedIn2
+                      ? Math.floor((today.working_hours || 0) * 3600)
                       : 0
                   }
                 />
